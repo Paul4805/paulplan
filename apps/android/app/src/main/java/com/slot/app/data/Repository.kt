@@ -44,6 +44,18 @@ class SlotRepository(
     fun ptSessions(): Flow<List<PtSession>> = collectionFlow("ptSessions") { it.toPtSession() }
     fun alarms(): Flow<List<AlarmItem>> = collectionFlow("alarms") { it.toAlarm() }
     fun dailyHealth(): Flow<List<DailyHealth>> = collectionFlow("dailyHealth") { it.toDailyHealth() }
+    fun taskStats(): Flow<Int> = callbackFlow {
+        val registration = col("meta").document("taskStats")
+            .addSnapshotListener { snapshot, error ->
+                if (error != null) {
+                    android.util.Log.e("Slot", "Task stats listener failed", error)
+                    close(error)
+                    return@addSnapshotListener
+                }
+                trySend((snapshot?.getLong("totalCompleted") ?: 0L).toInt())
+            }
+        awaitClose { registration.remove() }
+    }
 
     fun profile(): Flow<Profile> = callbackFlow {
         val registration = col("meta").document("profile")
@@ -215,6 +227,7 @@ class SlotRepository(
         timezone: String = java.time.ZoneId.systemDefault().id,
         leadMinutes: Int = 10,
     ) {
+        if (status == "done") ensureTaskStats()
         val taskRef = col("tasks").add(
             mapOf(
                 "title" to title,
@@ -231,6 +244,8 @@ class SlotRepository(
                 "updatedAt" to FieldValue.serverTimestamp(),
             ),
         ).await()
+
+        if (status == "done") adjustTaskStats(1)
 
         if (!remind || dueAt == null) return
 
@@ -259,15 +274,26 @@ class SlotRepository(
     }
 
     suspend fun setTaskStatus(id: String, status: String) {
+        ensureTaskStats()
         val reference = col("tasks").document(id)
-        val alarmId = runCatching { reference.get().await().getString("alarmId") }.getOrNull()
+        val snapshot = reference.get().await()
+        val oldStatus = snapshot.getString("status") ?: "todo"
+        val alarmId = snapshot.getString("alarmId")
         reference.update(
             mapOf(
                 "status" to status,
                 "completedAt" to if (status == "done") FieldValue.serverTimestamp() else null,
+                "archived" to false,
+                "archivedAt" to null,
                 "updatedAt" to FieldValue.serverTimestamp(),
             ),
         ).await()
+
+        if (oldStatus != "done" && status == "done") {
+            adjustTaskStats(1)
+        } else if (oldStatus == "done" && status != "done") {
+            adjustTaskStats(-1)
+        }
 
         if (!alarmId.isNullOrBlank()) {
             runCatching {
@@ -290,6 +316,67 @@ class SlotRepository(
             runCatching { col("alarms").document(alarmId).delete().await() }
         }
         reference.delete().await()
+    }
+
+    suspend fun ensureTaskStats(): Int {
+        val statsRef = col("meta").document("taskStats")
+        val snapshot = statsRef.get().await()
+        if (snapshot.exists()) {
+            return (snapshot.getLong("totalCompleted") ?: 0L).toInt()
+        }
+
+        val count = col("tasks").get().await().documents.count { it.getString("status") == "done" }
+        statsRef.set(
+            mapOf(
+                "totalCompleted" to count.toLong(),
+                "updatedAt" to FieldValue.serverTimestamp(),
+            ),
+            SetOptions.merge(),
+        ).await()
+        return count
+    }
+
+    private suspend fun adjustTaskStats(delta: Int) {
+        if (delta == 0) return
+        ensureTaskStats()
+        col("meta").document("taskStats").set(
+            mapOf(
+                "totalCompleted" to FieldValue.increment(delta.toLong()),
+                "updatedAt" to FieldValue.serverTimestamp(),
+            ),
+            SetOptions.merge(),
+        ).await()
+    }
+
+    /**
+     * Hides done tasks after 24h and deletes them after 30 days. The all-time
+     * completed counter is not reduced here; it is historical.
+     */
+    suspend fun runTaskMaintenance() {
+        ensureTaskStats()
+        val now = System.currentTimeMillis()
+        val day = 24L * 60 * 60 * 1000
+
+        for (document in col("tasks").get().await().documents) {
+            if (document.getString("status") != "done") continue
+            val completed = document.getTimestamp("completedAt")?.toDate()?.time ?: continue
+            val age = now - completed
+            if (age >= 30 * day) {
+                val alarmId = document.getString("alarmId")
+                if (!alarmId.isNullOrBlank()) {
+                    runCatching { col("alarms").document(alarmId).delete().await() }
+                }
+                document.reference.delete().await()
+            } else if (age >= day && document.getBoolean("archived") != true) {
+                document.reference.update(
+                    mapOf(
+                        "archived" to true,
+                        "archivedAt" to Timestamp(Date()),
+                        "updatedAt" to FieldValue.serverTimestamp(),
+                    ),
+                ).await()
+            }
+        }
     }
 
     suspend fun addAlarm(

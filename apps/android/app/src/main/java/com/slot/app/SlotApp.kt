@@ -8,6 +8,7 @@ import com.slot.app.alarm.AlarmRefreshWorker
 import com.slot.app.alarm.NotificationChannels
 import com.slot.app.data.GarminSyncWatcher
 import com.slot.app.data.GarminSyncWorker
+import com.slot.app.data.TaskMaintenanceWorker
 import com.slot.app.focus.FocusTimer
 
 class SlotApp : Application() {
@@ -21,6 +22,7 @@ class SlotApp : Application() {
         AlarmRefreshWorker.enqueue(this)
         GarminSyncWatcher.start(this)
         GarminSyncWorker.enqueue(this)
+        TaskMaintenanceWorker.enqueue(this)
     }
 
     private fun initializeFirebase() {

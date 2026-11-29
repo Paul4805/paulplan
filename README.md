@@ -11,7 +11,7 @@ Built by [J Paul Masillamni](https://github.com/Paul4805). Named for him, design
 | | |
 |---|---|
 | **Timetable** | Weekly classes and free-standing events (talks, meetings, church, football). Events default to today's date and can be one-off or weekly. Month grid, week hour-grid, day list. Each entry carries a colour. |
-| **Tasks** | Deadlines, subject links, priorities, todo/doing/done; list and drag-and-drop kanban on the web. |
+| **Tasks** | Deadlines, subject links, priorities, todo/doing/done; list and drag-and-drop kanban on the web. Completed tasks hide after 24 hours and are removed after 30 days, while an all-time completed count is kept. |
 | **Study** | Pomodoro timer that survives a closed tab, plus a foreground service on Android that keeps counting, posts a notification when focus or a break ends, and logs the session. Session logging, per-subject progress and weekly targets. |
 | **Training** | Runs, football, gym. Automatic Garmin sync from the Android app, including sleep, steps and HRV, plus per-session detail (pace, heart rate, elevation, calories). Garmin export and Strava CSV remain fallbacks. |
 | **Stats** | Week / month / term ranges, 12-week heatmaps, streaks, academic and training totals, study-vs-training balance, recovery cards, and per-subject/type breakdowns. |
@@ -161,7 +161,7 @@ Fork it, point it at your own Firebase project, and change the name. [`docs/fork
 
 | Check | Result |
 | --- | --- |
-| Web unit tests (time, alarms, Strava CSV, Garmin JSON, streaks) | 28 passed |
+| Web unit tests (time, alarms, imports, streaks, task lifecycle) | 33 passed |
 | Web typecheck + lint | clean |
 | Static export | 11 routes |
 | Firestore rules (emulator) | 26 passed |

@@ -80,8 +80,16 @@ One document. `timezone` is the device's IANA zone at last save, used as the def
   "schemaVersion": 1, "updatedAt": "<ts>" }
 ```
 
-### `meta/garmin`
+### `meta/taskStats`
 
+A small aggregate so the all-time “tasks done” number survives archived and deleted tasks.
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `totalCompleted` | int | incremented when a task becomes done; decremented if reopened |
+| `updatedAt` | timestamp | required by rules |
+
+### `meta/garmin`
 Sync status only. The Garmin Personal API key lives on the Android device and is never written here.
 
 | Field | Type | Notes |
@@ -174,16 +182,19 @@ Resolution order for a class's timezone: `terms/{termId}.timezone` → `meta/pro
 | `order` | number, midpoint-inserted | no |
 | `remind` | bool | no; creates a one-off task reminder |
 | `alarmId` | string \| null | no; the linked `alarms` document |
-| `archived` | bool | no; hidden after a term is archived |
+| `archived` | bool | no; hidden after a term is archived or 24h after completion |
+| `archivedAt` | timestamp \| null | no; when the 24h archive happened |
 
 ```json
 { "title": "Problem set 3", "subjectId": "cs301",
   "dueAt": "<ts>", "priority": "high", "status": "todo",
   "completedAt": null, "order": 1000, "remind": true, "alarmId": "a1",
-  "archived": false, "createdAt": "<ts>", "updatedAt": "<ts>" }
+  "archived": false, "archivedAt": null, "createdAt": "<ts>", "updatedAt": "<ts>" }
 ```
 
 When `remind` is on and `dueAt` is set, the client creates a `kind: 'task'` alarm with `onceAt = dueAt`. Completing the task disables that alarm; deleting the task deletes it.
+
+Completed tasks are kept for 24 hours, then `archived` is set. After 30 days the client deletes the task and its alarm. The cumulative all-time completed count lives in `meta/taskStats`.
 
 ### `studySessions`
 

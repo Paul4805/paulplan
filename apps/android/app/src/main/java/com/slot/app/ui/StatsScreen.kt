@@ -66,7 +66,8 @@ private data class StreakStats(val current: Int, val longest: Int, val total: In
 @Composable
 fun StatsScreen(vm: SlotViewModel, modifier: Modifier = Modifier) {
     val study by vm.sessions.collectAsStateWithLifecycle()
-    val tasks by vm.tasks.collectAsStateWithLifecycle()
+    val allTasks by vm.allTasks.collectAsStateWithLifecycle()
+    val taskStats by vm.taskStats.collectAsStateWithLifecycle()
     val subjects by vm.subjects.collectAsStateWithLifecycle()
     val pt by vm.ptSessions.collectAsStateWithLifecycle()
     val health by vm.dailyHealth.collectAsStateWithLifecycle()
@@ -106,9 +107,9 @@ fun StatsScreen(vm: SlotViewModel, modifier: Modifier = Modifier) {
     val ptRangeCount = pt.count { inRange(it.startedAt) }
     val kmRange = pt.filter { inRange(it.startedAt) }.sumOf { it.distanceKm ?: 0.0 }
 
-    val doneAll = tasks.count { it.status == "done" }
-    val doneRange = tasks.count { it.status == "done" && inRange(it.completedAt) }
-    val open = tasks.size - doneAll
+    val doneAll = taskStats
+    val doneRange = allTasks.count { it.status == "done" && inRange(it.completedAt) }
+    val open = allTasks.count { it.status != "done" && !it.archived }
 
     val bySubject: List<Pair<Subject, Int>> = subjects
         .filterNot { it.archived }
@@ -225,7 +226,7 @@ fun StatsScreen(vm: SlotViewModel, modifier: Modifier = Modifier) {
                     StatCard(
                         label = "Tasks done",
                         value = doneRange.toString(),
-                        hint = if (open > 0) "$open open" else "all clear",
+                        hint = "$doneAll all time · $open open",
                         modifier = Modifier.weight(1f),
                     )
                 }

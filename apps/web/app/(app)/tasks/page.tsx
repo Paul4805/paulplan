@@ -1,6 +1,5 @@
 'use client'
 
-import { Timestamp } from 'firebase/firestore'
 import { useMemo, useState } from 'react'
 
 import { TaskDialog } from '@/components/task-dialog'
@@ -17,6 +16,7 @@ import {
 } from '@/components/ui'
 import { useAuth } from '@/lib/auth'
 import { patchDoc, useCollection, userPath } from '@/lib/db'
+import { changeTaskStatus } from '@/lib/task-lifecycle'
 import { tagDot } from '@/lib/tag'
 import { formatDue } from '@/lib/time'
 import { useToast } from '@/lib/toast'
@@ -76,7 +76,6 @@ export default function TasksPage() {
 
   if (!user) return null
 
-  const path = userPath(user.uid, 'tasks')
   const openCount = visible.filter((task) => task.status !== 'done').length
 
   async function move(task: Task, status: TaskStatus) {
@@ -89,11 +88,7 @@ export default function TasksPage() {
         : 1000
 
     try {
-      await patchDoc(path, task.id, {
-        status,
-        order,
-        completedAt: status === 'done' ? Timestamp.now() : null,
-      })
+      await changeTaskStatus(user.uid, task, status, { order })
       if (task.alarmId) {
         await patchDoc(userPath(user.uid, 'alarms'), task.alarmId, {
           enabled: status !== 'done',

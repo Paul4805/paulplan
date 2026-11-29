@@ -7,6 +7,7 @@ import { useEffect, type ReactNode } from 'react'
 import { InPageReminders } from '@/components/reminders'
 import { cn } from '@/components/ui'
 import { useAuth } from '@/lib/auth'
+import { runTaskMaintenance } from '@/lib/task-lifecycle'
 
 const NAV = [
   { href: '/', label: 'Today' },
@@ -66,6 +67,25 @@ export function AppShell({ children }: { children: ReactNode }) {
   const { user } = useAuth()
   const path = currentPath(pathname)
   const title = path === '/subjects' ? 'Subjects' : (NAV.find((item) => item.href === path)?.label ?? 'PaulPlan')
+
+  useEffect(() => {
+    if (!user) return
+    let cancelled = false
+
+    const run = () => {
+      if (cancelled) return
+      void runTaskMaintenance(user.uid).catch((error) => {
+        console.error('Task maintenance failed', error)
+      })
+    }
+
+    run()
+    const timer = setInterval(run, 60 * 60 * 1000)
+    return () => {
+      cancelled = true
+      clearInterval(timer)
+    }
+  }, [user])
 
   return (
     <div className="min-h-dvh bg-canvas">

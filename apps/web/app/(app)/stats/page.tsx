@@ -218,6 +218,9 @@ export default function StatsPage() {
   const garmin = useDoc<GarminStatus & { id: string }>(
     user ? userPath(user.uid, 'meta/garmin') : null,
   )
+  const taskStats = useDoc<{ totalCompleted?: number; id: string }>(
+    user ? userPath(user.uid, 'meta/taskStats') : null,
+  )
   const profile = useDoc<Profile & { id: string }>(
     user ? userPath(user.uid, 'meta/profile') : null,
   )
@@ -289,11 +292,12 @@ export default function StatsPage() {
     return started && started >= start ? total + (session.distanceKm ?? 0) : total
   }, 0)
 
-  const doneTasks = tasks.items.filter((task) => task.status === 'done' && !task.archived)
+  const doneTasks = tasks.items.filter((task) => task.status === 'done')
   const doneInRange = doneTasks.filter((task) => {
     const completed = toDate(task.completedAt)
     return completed !== null && completed >= start
   })
+  const doneAll = taskStats.item?.totalCompleted ?? doneTasks.length
   const openTasks = tasks.items.filter((task) => task.status !== 'done' && !task.archived).length
 
   const bySubject = useMemo(() => {
@@ -403,7 +407,7 @@ export default function StatsPage() {
               <p className="text-xs uppercase tracking-wide text-ink-muted">Tasks done</p>
               <p className="mt-2 text-xxl font-semibold tabular-nums text-ink">{doneInRange.length}</p>
               <p className="mt-1 text-sm text-ink-muted">
-                {doneTasks.length} all time · {openTasks} open
+                {doneAll} all time · {openTasks} open
               </p>
             </Card>
           </div>

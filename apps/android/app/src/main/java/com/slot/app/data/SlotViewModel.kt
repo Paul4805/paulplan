@@ -28,7 +28,22 @@ class SlotViewModel(application: Application) : AndroidViewModel(application) {
     val user: StateFlow<FirebaseUser?> = _user
 
     init {
-        auth?.addAuthStateListener { _user.value = it.currentUser }
+        auth?.addAuthStateListener {
+            _user.value = it.currentUser
+            it.currentUser?.let { user -> launchMaintenance(user.uid) }
+        }
+        auth?.currentUser?.let { user -> launchMaintenance(user.uid) }
+    }
+
+    private fun launchMaintenance(uid: String) {
+        val db = database ?: return
+        viewModelScope.launch {
+            runCatching {
+                val repository = SlotRepository(db, uid)
+                repository.ensureTaskStats()
+                repository.runTaskMaintenance()
+            }.onFailure { android.util.Log.e("Slot", "Task maintenance failed", it) }
+        }
     }
 
     private fun <T> scoped(subscribe: (SlotRepository) -> Flow<List<T>>): Flow<List<T>> =
@@ -46,13 +61,27 @@ class SlotViewModel(application: Application) : AndroidViewModel(application) {
         .map { list -> list.sortedWith(compareBy({ it.dayOfWeek }, { it.startMinutes })) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
-    val tasks: StateFlow<List<TaskItem>> = scoped { it.tasks() }
+    val allTasks: StateFlow<List<TaskItem>> = scoped { it.tasks() }
         .map { list ->
-            list
-                .filterNot { it.archived }
-                .sortedWith(compareBy({ statusRank(it.status) }, { it.dueAt?.time ?: Long.MAX_VALUE }, { it.order }))
+            list.sortedWith(
+                compareBy(
+                    { statusRank(it.status) },
+                    { it.dueAt?.time ?: Long.MAX_VALUE },
+                    { it.order },
+                ),
+            )
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val tasks: StateFlow<List<TaskItem>> = allTasks
+        .map { list -> list.filterNot { it.archived } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val taskStats: StateFlow<Int> = _user.flatMapLatest { current ->
+        val db = database
+        if (current == null || db == null) flowOf(0)
+        else SlotRepository(db, current.uid).taskStats()
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
 
     val sessions: StateFlow<List<StudySession>> = scoped { it.sessions() }
         .map { list -> list.sortedByDescending { it.startedAt?.time ?: 0L } }

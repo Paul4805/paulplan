@@ -6,6 +6,7 @@ import { useEffect, useState } from 'react'
 import { Button, Dialog, Field, Input, Select, Textarea } from '@/components/ui'
 import { useAuth } from '@/lib/auth'
 import { createDoc, patchDoc, removeDoc, useDoc, userPath } from '@/lib/db'
+import { adjustTaskStats, ensureTaskStats } from '@/lib/task-lifecycle'
 import { pad2 } from '@/lib/time'
 import { useToast } from '@/lib/toast'
 import type { Priority, Profile, Subject, Task, TaskStatus } from '@/lib/types'
@@ -152,6 +153,10 @@ export function TaskDialog({
 
       payload.alarmId = alarmId
 
+      const wasDone = initial?.status === 'done'
+      const willBeDone = form.status === 'done'
+      if (wasDone !== willBeDone) await ensureTaskStats(uid)
+
       if (initial) {
         await patchDoc(path, initial.id, payload)
       } else {
@@ -161,6 +166,12 @@ export function TaskDialog({
             () => undefined,
           )
         }
+      }
+
+      if (willBeDone && !wasDone) {
+        await adjustTaskStats(uid, 1).catch(() => undefined)
+      } else if (!willBeDone && wasDone) {
+        await adjustTaskStats(uid, -1).catch(() => undefined)
       }
 
       toast({ title: initial ? 'Task updated' : 'Task added', tone: 'success' })
