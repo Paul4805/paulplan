@@ -309,6 +309,15 @@ class SlotRepository(
         }
     }
 
+    suspend fun setTaskPriority(id: String, priority: String) {
+        col("tasks").document(id).update(
+            mapOf(
+                "priority" to priority,
+                "updatedAt" to FieldValue.serverTimestamp(),
+            ),
+        ).await()
+    }
+
     suspend fun deleteTask(id: String) {
         val reference = col("tasks").document(id)
         val alarmId = runCatching { reference.get().await().getString("alarmId") }.getOrNull()

@@ -23,9 +23,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.slot.app.core.design.Tokens
 import com.slot.app.data.Subject
+import com.slot.app.data.TaskItem
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
@@ -673,14 +675,54 @@ fun AddTrainingDialog(
 }
 
 @Composable
+fun TaskOptionsDialog(
+    task: TaskItem,
+    onDismiss: () -> Unit,
+    onPriority: (String) -> Unit,
+    onDelete: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Task options") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(Tokens.Space.s2)) {
+                Text(
+                    task.title,
+                    style = MaterialTheme.typography.bodyMedium,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                FieldLabel("Importance")
+                ChipRow(
+                    values = listOf("low" to "Low", "medium" to "Medium", "high" to "High"),
+                    selected = task.priority,
+                    onSelect = {
+                        onPriority(it)
+                        onDismiss()
+                    },
+                )
+                TextButton(
+                    onClick = {
+                        onDismiss()
+                        onDelete()
+                    },
+                ) {
+                    Text("Delete task", color = MaterialTheme.colorScheme.error)
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Close") } },
+    )
+}
+
+@Composable
 fun ConfirmDeleteDialog(
     title: String,
     body: String,
     confirmLabel: String = "Delete",
     onDismiss: () -> Unit,
     onConfirm: () -> Unit,
-) {
-    AlertDialog(
+) {    AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = { Text(body) },

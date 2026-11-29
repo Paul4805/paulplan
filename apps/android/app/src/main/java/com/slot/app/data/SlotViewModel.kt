@@ -160,6 +160,8 @@ class SlotViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setTaskStatus(id: String, status: String) = write { it.setTaskStatus(id, status) }
 
+    fun setTaskPriority(id: String, priority: String) = write { it.setTaskPriority(id, priority) }
+
     fun deleteTask(id: String) = write { it.deleteTask(id) }
 
     fun logSession(subjectId: String?, minutes: Int, source: String) =

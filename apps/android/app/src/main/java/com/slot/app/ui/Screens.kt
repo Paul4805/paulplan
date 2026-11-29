@@ -95,6 +95,8 @@ fun TodayScreen(
     val minuteOfDay = nowMinutes
 
     var taskOpen by remember { mutableStateOf(false) }
+    var taskOptions by remember { mutableStateOf<TaskItem?>(null) }
+    var taskDelete by remember { mutableStateOf<TaskItem?>(null) }
     var classOpen by remember { mutableStateOf(false) }
     var entryKind by remember { mutableStateOf("class") }
 
@@ -229,6 +231,7 @@ fun TodayScreen(
                     subject = task.subjectId?.let { subjectById[it] },
                     onToggle = { vm.setTaskStatus(task.id, if (task.status == "done") "todo" else "done") },
                     onClick = { vm.setTaskStatus(task.id, if (task.status == "done") "todo" else "done") },
+                    onLongClick = { taskOptions = task },
                 )
             }
         }
@@ -254,6 +257,24 @@ fun TodayScreen(
             onSave = { kind, subjectId, title, color, day, start, end, room, date ->
                 vm.addEntry(kind, subjectId, title, color, day, start, end, room, date)
             },
+        )
+    }
+
+    taskOptions?.let { task ->
+        TaskOptionsDialog(
+            task = task,
+            onDismiss = { taskOptions = null },
+            onPriority = { vm.setTaskPriority(task.id, it) },
+            onDelete = { taskDelete = task },
+        )
+    }
+
+    taskDelete?.let { task ->
+        ConfirmDeleteDialog(
+            title = "Delete task?",
+            body = task.title,
+            onDismiss = { taskDelete = null },
+            onConfirm = { vm.deleteTask(task.id) },
         )
     }
 }
@@ -423,6 +444,7 @@ fun TasksScreen(vm: SlotViewModel, modifier: Modifier = Modifier) {
     var filter by rememberSaveable { mutableStateOf("open") }
     var taskOpen by remember { mutableStateOf(false) }
     var deleteTarget by remember { mutableStateOf<TaskItem?>(null) }
+    var optionsTarget by remember { mutableStateOf<TaskItem?>(null) }
 
     val shown = tasks.filter {
         when (filter) {
@@ -484,7 +506,7 @@ fun TasksScreen(vm: SlotViewModel, modifier: Modifier = Modifier) {
                             }
                             vm.setTaskStatus(task.id, next)
                         },
-                        onLongClick = { deleteTarget = task },
+                        onLongClick = { optionsTarget = task },
                     )
                 }
             }
@@ -507,6 +529,15 @@ fun TasksScreen(vm: SlotViewModel, modifier: Modifier = Modifier) {
             body = task.title,
             onDismiss = { deleteTarget = null },
             onConfirm = { vm.deleteTask(task.id) },
+        )
+    }
+
+    optionsTarget?.let { task ->
+        TaskOptionsDialog(
+            task = task,
+            onDismiss = { optionsTarget = null },
+            onPriority = { vm.setTaskPriority(task.id, it) },
+            onDelete = { deleteTarget = task },
         )
     }
 }
