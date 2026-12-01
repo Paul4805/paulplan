@@ -803,6 +803,15 @@ fun FocusScreen(vm: SlotViewModel, modifier: Modifier = Modifier) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
 
+            CrystalCluster(
+                progress = progress,
+                running = timer.running,
+                phase = timer.phase,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(104.dp),
+            )
+
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(Tokens.Space.s1),

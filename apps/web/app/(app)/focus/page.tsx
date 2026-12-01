@@ -16,6 +16,7 @@ import {
   cn,
 } from '@/components/ui'
 import { TimerIcon } from '@/components/icons'
+import { CrystalCluster } from '@/components/crystal-cluster'
 import { useAuth } from '@/lib/auth'
 import { createDoc, useCollection, useDoc, userPath, writeDoc } from '@/lib/db'
 import { tagDot } from '@/lib/tag'
@@ -450,6 +451,13 @@ export default function FocusPage() {
               </p>
             </div>
           </div>
+
+          <CrystalCluster
+            progress={ring}
+            running={timer.running}
+            phase={timer.phase}
+            className="h-28 w-full max-w-sm"
+          />
 
           <DurationPicker
             label={phaseOption.label === 'Focus' ? 'Focus length' : `${phaseOption.label} length`}
