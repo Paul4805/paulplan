@@ -71,6 +71,17 @@ fun TrainingScreen(vm: SlotViewModel, modifier: Modifier = Modifier) {
     val weekMinutes = week.sumOf { it.durationMinutes }
     val weekKm = week.sumOf { it.distanceKm ?: 0.0 }
     val allMinutes = sessions.sumOf { it.durationMinutes }
+    val longestRunKm = sessions.maxOfOrNull { it.distanceKm ?: 0.0 } ?: 0.0
+    val totalElevation = sessions.sumOf { it.elevationGain ?: 0.0 }
+    val totalCalories = sessions.sumOf { it.calories ?: 0.0 }
+    val weekRunKm = week.filter { it.type == "run" }.sumOf { it.distanceKm ?: 0.0 }
+    val weekRunMinutes = week.filter { it.type == "run" }.sumOf { it.durationMinutes }
+    val avgPace = if (weekRunKm > 0) {
+        val seconds = weekRunMinutes * 60.0 / weekRunKm
+        "%d:%02d /km".format((seconds / 60).toInt(), (seconds % 60).toInt())
+    } else {
+        "—"
+    }
 
     Column(
         modifier = modifier
@@ -99,6 +110,51 @@ fun TrainingScreen(vm: SlotViewModel, modifier: Modifier = Modifier) {
                 label = "All time",
                 value = hours(allMinutes),
                 hint = "${sessions.size} sessions",
+                modifier = Modifier.weight(1f),
+            )
+        }
+
+        Row(horizontalArrangement = Arrangement.spacedBy(Tokens.Space.s3)) {
+            StatCard(
+                label = "Longest run",
+                value = "%.1f km".format(longestRunKm),
+                hint = "personal best",
+                modifier = Modifier.weight(1f),
+            )
+            StatCard(
+                label = "Average pace",
+                value = avgPace,
+                hint = "runs this week",
+                modifier = Modifier.weight(1f),
+            )
+        }
+
+        Row(horizontalArrangement = Arrangement.spacedBy(Tokens.Space.s3)) {
+            StatCard(
+                label = "Elevation",
+                value = "${Math.round(totalElevation)} m",
+                hint = "all time",
+                modifier = Modifier.weight(1f),
+            )
+            StatCard(
+                label = "Calories",
+                value = "${Math.round(totalCalories)} kcal",
+                hint = "all time",
+                modifier = Modifier.weight(1f),
+            )
+        }
+
+        Row(horizontalArrangement = Arrangement.spacedBy(Tokens.Space.s3)) {
+            StatCard(
+                label = "Distance this week",
+                value = "%.1f km".format(weekKm),
+                hint = "${week.size} sessions",
+                modifier = Modifier.weight(1f),
+            )
+            StatCard(
+                label = "Disciplines",
+                value = sessions.map { it.type }.toSet().size.toString(),
+                hint = "types logged",
                 modifier = Modifier.weight(1f),
             )
         }

@@ -74,7 +74,6 @@ fun StatsScreen(vm: SlotViewModel, modifier: Modifier = Modifier) {
     val profile by vm.profile.collectAsStateWithLifecycle()
 
     var range by rememberSaveable { mutableStateOf("week") }
-    var section by rememberSaveable { mutableStateOf("academics") }
 
     val zone = ZoneId.systemDefault()
     val today = LocalDate.now()
@@ -106,6 +105,19 @@ fun StatsScreen(vm: SlotViewModel, modifier: Modifier = Modifier) {
     val ptAll = pt.sumOf { it.durationMinutes }
     val ptRangeCount = pt.count { inRange(it.startedAt) }
     val kmRange = pt.filter { inRange(it.startedAt) }.sumOf { it.distanceKm ?: 0.0 }
+    val ptRangeItems = pt.filter { inRange(it.startedAt) }
+    val longestRunKm = pt.maxOfOrNull { it.distanceKm ?: 0.0 } ?: 0.0
+    val elevationRange = ptRangeItems.sumOf { it.elevationGain ?: 0.0 }
+    val caloriesRange = ptRangeItems.sumOf { it.calories ?: 0.0 }
+    val runDistanceRange = ptRangeItems.filter { it.type == "run" }.sumOf { it.distanceKm ?: 0.0 }
+    val runMinutesRange = ptRangeItems.filter { it.type == "run" }.sumOf { it.durationMinutes }
+    val avgPace = if (runDistanceRange > 0) {
+        val seconds = runMinutesRange * 60.0 / runDistanceRange
+        "%d:%02d /km".format((seconds / 60).toInt(), (seconds % 60).toInt())
+    } else {
+        "—"
+    }
+    val avgSessionMinutes = if (ptRangeCount > 0) ptRange / ptRangeCount else 0
 
     val doneAll = taskStats
     val doneRange = allTasks.count { it.status == "done" && inRange(it.completedAt) }
@@ -193,16 +205,6 @@ fun StatsScreen(vm: SlotViewModel, modifier: Modifier = Modifier) {
             }
         }
 
-        Row(horizontalArrangement = Arrangement.spacedBy(Tokens.Space.s2)) {
-            listOf("academics" to "Academics", "training" to "Training").forEach { (value, label) ->
-                FilterChip(
-                    selected = section == value,
-                    onClick = { section = value },
-                    label = { Text(label) },
-                )
-            }
-        }
-
         Text(
             when (range) {
                 "month" -> "This month"
@@ -214,126 +216,193 @@ fun StatsScreen(vm: SlotViewModel, modifier: Modifier = Modifier) {
             letterSpacing = 1.2.sp,
         )
 
-        if (section == "academics") {
-            Column(verticalArrangement = Arrangement.spacedBy(Tokens.Space.s3)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(Tokens.Space.s3)) {
-                    StatCard(
-                        label = "Studied",
-                        value = hours(studyRange),
-                        hint = "total ${hours(studyAll)}",
-                        modifier = Modifier.weight(1f),
-                    )
-                    StatCard(
-                        label = "Tasks done",
-                        value = doneRange.toString(),
-                        hint = "$doneAll all time · $open open",
-                        modifier = Modifier.weight(1f),
-                    )
-                }
+        Column(verticalArrangement = Arrangement.spacedBy(Tokens.Space.s3)) {
+            SectionLabel("Academics")
 
-                ChartCard(
-                    title = "Study",
-                    total = hours(studyRange),
-                    values = days.map { studyByDay[it] ?: 0 },
-                    days = days,
-                    color = MaterialTheme.colorScheme.primary,
-                    emptyText = "No study logged in this range.",
+            Row(horizontalArrangement = Arrangement.spacedBy(Tokens.Space.s3)) {
+                StatCard(
+                    label = "Studied",
+                    value = hours(studyRange),
+                    hint = "total ${hours(studyAll)}",
+                    modifier = Modifier.weight(1f),
                 )
-
-                BreakdownCard(
-                    title = "By subject",
-                    rows = subjectRows,
-                    emptyText = "No study in this range.",
-                )
-
-                HeatmapCard(
-                    title = "Study heatmap",
-                    streak = studyStreak,
-                    values = studyByDay,
-                    color = MaterialTheme.colorScheme.primary,
+                StatCard(
+                    label = "Tasks done",
+                    value = doneRange.toString(),
+                    hint = "$doneAll all time · $open open",
+                    modifier = Modifier.weight(1f),
                 )
             }
-        } else {
-            Column(verticalArrangement = Arrangement.spacedBy(Tokens.Space.s3)) {
-                Text(
-                    if (studyRange + ptRange > 0) {
-                        "Study ${Math.round(studyRange * 100f / (studyRange + ptRange))}% · training ${Math.round(ptRange * 100f / (studyRange + ptRange))}%"
-                    } else {
-                        "No study or training in this range"
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+
+            Row(horizontalArrangement = Arrangement.spacedBy(Tokens.Space.s3)) {
+                StatCard(
+                    label = "Study all time",
+                    value = hours(studyAll),
+                    hint = "${study.size} sessions",
+                    modifier = Modifier.weight(1f),
                 )
-
-                Row(horizontalArrangement = Arrangement.spacedBy(Tokens.Space.s3)) {
-                    StatCard(
-                        label = "Trained",
-                        value = hours(ptRange),
-                        hint = "total ${hours(ptAll)}",
-                        modifier = Modifier.weight(1f),
-                    )
-                    StatCard(
-                        label = "Sessions",
-                        value = ptRangeCount.toString(),
-                        hint = "${pt.size} all time · %.1f km".format(kmRange),
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-
-                ChartCard(
-                    title = "Training",
-                    total = hours(ptRange),
-                    values = days.map { ptByDay[it] ?: 0 },
-                    days = days,
-                    color = TRAINING_GREEN,
-                    emptyText = "No training logged in this range.",
+                StatCard(
+                    label = "Completed all time",
+                    value = doneAll.toString(),
+                    hint = "${subjects.size} subjects",
+                    modifier = Modifier.weight(1f),
                 )
-
-                BreakdownCard(
-                    title = "By type",
-                    rows = typeRows,
-                    emptyText = "No training in this range.",
-                )
-
-                HeatmapCard(
-                    title = "Training heatmap",
-                    streak = ptStreak,
-                    values = ptByDay,
-                    color = TRAINING_GREEN,
-                )
-
-                if (recentHealth.isNotEmpty()) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(Tokens.Space.s3)) {
-                        StatCard(
-                            label = "Sleep",
-                            value = latestHealth?.sleepMinutes?.let { sleepLabel(it.toDouble()) } ?: "—",
-                            hint = avgSleep?.let {
-                                "7d avg ${sleepLabel(it)}" + (latestScore?.let { score -> " · score $score" } ?: "")
-                            } ?: "no data",
-                            modifier = Modifier.weight(1f),
-                        )
-                        StatCard(
-                            label = "Steps",
-                            value = latestHealth?.steps?.let { "%,d".format(it) } ?: "—",
-                            hint = avgSteps?.let { "7d avg %,.0f".format(it) } ?: "no data",
-                            modifier = Modifier.weight(1f),
-                        )
-                        StatCard(
-                            label = "HRV",
-                            value = latestHealth?.hrv?.let { "${Math.round(it)} ms" } ?: "—",
-                            hint = avgHrv?.let { "7d avg ${Math.round(it)} ms" } ?: "no data",
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                } else {
-                    EmptyHint(
-                        "No recovery data",
-                        "Connect Garmin in Settings to sync sleep, steps and HRV.",
-                    )
-                }
             }
+
+            ChartCard(
+                title = "Study",
+                total = hours(studyRange),
+                values = days.map { studyByDay[it] ?: 0 },
+                days = days,
+                color = MaterialTheme.colorScheme.primary,
+                emptyText = "No study logged in this range.",
+            )
+
+            BreakdownCard(
+                title = "By subject",
+                rows = subjectRows,
+                emptyText = "No study in this range.",
+            )
+
+            HeatmapCard(
+                title = "Study heatmap",
+                streak = studyStreak,
+                values = studyByDay,
+                color = MaterialTheme.colorScheme.primary,
+            )
         }
 
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+        Column(verticalArrangement = Arrangement.spacedBy(Tokens.Space.s3)) {
+            SectionLabel("Physical training")
+
+            Text(
+                if (studyRange + ptRange > 0) {
+                    "Study ${Math.round(studyRange * 100f / (studyRange + ptRange))}% · training ${Math.round(ptRange * 100f / (studyRange + ptRange))}%"
+                } else {
+                    "No study or training in this range"
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+
+            Row(horizontalArrangement = Arrangement.spacedBy(Tokens.Space.s3)) {
+                StatCard(
+                    label = "Trained",
+                    value = hours(ptRange),
+                    hint = "total ${hours(ptAll)}",
+                    modifier = Modifier.weight(1f),
+                )
+                StatCard(
+                    label = "Sessions",
+                    value = ptRangeCount.toString(),
+                    hint = "${pt.size} all time",
+                    modifier = Modifier.weight(1f),
+                )
+            }
+
+            Row(horizontalArrangement = Arrangement.spacedBy(Tokens.Space.s3)) {
+                StatCard(
+                    label = "Distance",
+                    value = "%.1f km".format(kmRange),
+                    hint = "avg pace $avgPace",
+                    modifier = Modifier.weight(1f),
+                )
+                StatCard(
+                    label = "Longest run",
+                    value = "%.1f km".format(longestRunKm),
+                    hint = "personal best",
+                    modifier = Modifier.weight(1f),
+                )
+            }
+
+            Row(horizontalArrangement = Arrangement.spacedBy(Tokens.Space.s3)) {
+                StatCard(
+                    label = "Elevation",
+                    value = "${Math.round(elevationRange)} m",
+                    hint = "this range",
+                    modifier = Modifier.weight(1f),
+                )
+                StatCard(
+                    label = "Calories",
+                    value = "${Math.round(caloriesRange)} kcal",
+                    hint = "this range",
+                    modifier = Modifier.weight(1f),
+                )
+            }
+
+            Row(horizontalArrangement = Arrangement.spacedBy(Tokens.Space.s3)) {
+                StatCard(
+                    label = "Avg session",
+                    value = if (ptRangeCount > 0) "$avgSessionMinutes min" else "—",
+                    hint = "training",
+                    modifier = Modifier.weight(1f),
+                )
+                StatCard(
+                    label = "Balance",
+                    value = if (studyRange + ptRange > 0) {
+                        "${Math.round(studyRange * 100f / (studyRange + ptRange))}%"
+                    } else {
+                        "—"
+                    },
+                    hint = "study",
+                    modifier = Modifier.weight(1f),
+                )
+            }
+
+            ChartCard(
+                title = "Training",
+                total = hours(ptRange),
+                values = days.map { ptByDay[it] ?: 0 },
+                days = days,
+                color = TRAINING_GREEN,
+                emptyText = "No training logged in this range.",
+            )
+
+            BreakdownCard(
+                title = "By type",
+                rows = typeRows,
+                emptyText = "No training in this range.",
+            )
+
+            HeatmapCard(
+                title = "Training heatmap",
+                streak = ptStreak,
+                values = ptByDay,
+                color = TRAINING_GREEN,
+            )
+
+            if (recentHealth.isNotEmpty()) {
+                Row(horizontalArrangement = Arrangement.spacedBy(Tokens.Space.s3)) {
+                    StatCard(
+                        label = "Sleep",
+                        value = latestHealth?.sleepMinutes?.let { sleepLabel(it.toDouble()) } ?: "—",
+                        hint = avgSleep?.let {
+                            "7d avg ${sleepLabel(it)}" + (latestScore?.let { score -> " · score $score" } ?: "")
+                        } ?: "no data",
+                        modifier = Modifier.weight(1f),
+                    )
+                    StatCard(
+                        label = "Steps",
+                        value = latestHealth?.steps?.let { "%,d".format(it) } ?: "—",
+                        hint = avgSteps?.let { "7d avg %,.0f".format(it) } ?: "no data",
+                        modifier = Modifier.weight(1f),
+                    )
+                    StatCard(
+                        label = "HRV",
+                        value = latestHealth?.hrv?.let { "${Math.round(it)} ms" } ?: "—",
+                        hint = avgHrv?.let { "7d avg ${Math.round(it)} ms" } ?: "no data",
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            } else {
+                EmptyHint(
+                    "No recovery data",
+                    "Connect Garmin in Settings to sync sleep, steps and HRV.",
+                )
+            }
+        }
         Spacer(Modifier.height(Tokens.Space.s4))
     }
 }

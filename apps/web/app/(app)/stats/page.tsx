@@ -208,7 +208,6 @@ function HeatmapSummary({
 export default function StatsPage() {
   const { user } = useAuth()
   const [range, setRange] = useState<StatsRange>('week')
-  const [section, setSection] = useState<'academics' | 'training'>('academics')
 
   const study = useCollection<StudySession>(user ? userPath(user.uid, 'studySessions') : null)
   const tasks = useCollection<Task>(user ? userPath(user.uid, 'tasks') : null)
@@ -291,6 +290,29 @@ export default function StatsPage() {
     const started = toDate(session.startedAt)
     return started && started >= start ? total + (session.distanceKm ?? 0) : total
   }, 0)
+
+  const ptRangeItems = pt.items.filter((session) => {
+    const started = toDate(session.startedAt)
+    return started !== null && started >= start
+  })
+  const longestRunKm = pt.items.reduce((best, session) => Math.max(best, session.distanceKm ?? 0), 0)
+  const elevationRange = ptRangeItems.reduce((total, session) => total + (session.elevationGain ?? 0), 0)
+  const caloriesRange = ptRangeItems.reduce((total, session) => total + (session.calories ?? 0), 0)
+  const runDistanceRange = ptRangeItems
+    .filter((session) => session.type === 'run')
+    .reduce((total, session) => total + (session.distanceKm ?? 0), 0)
+  const runMinutesRange = ptRangeItems
+    .filter((session) => session.type === 'run')
+    .reduce((total, session) => total + session.durationMinutes, 0)
+  const avgPace =
+    runDistanceRange > 0
+      ? (() => {
+          const seconds = (runMinutesRange * 60) / runDistanceRange
+          return `${Math.floor(seconds / 60)}:${Math.round(seconds % 60)
+            .toString()
+            .padStart(2, '0')} /km`
+        })()
+      : '—'
 
   const doneTasks = tasks.items.filter((task) => task.status === 'done')
   const doneInRange = doneTasks.filter((task) => {
@@ -383,19 +405,8 @@ export default function StatsPage() {
         {meta?.termName && range === 'term' ? ` · ${meta.termName}` : ''}
       </p>
 
-      <Segmented<'academics' | 'training'>
-        label="Stats section"
-        value={section}
-        onChange={setSection}
-        options={[
-          { value: 'academics', label: 'Academics' },
-          { value: 'training', label: 'Training' },
-        ]}
-      />
-
-      {section === 'academics' ? (
-        <section aria-labelledby="academic-stats">
-          <div className="grid grid-cols-2 gap-3">
+      <section aria-labelledby="academic-stats">
+          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
             <Card className="p-4">
               <p className="text-xs uppercase tracking-wide text-ink-muted">Studied</p>
               <p className="mt-2 text-xxl font-semibold tabular-nums text-ink">
@@ -408,6 +419,20 @@ export default function StatsPage() {
               <p className="mt-2 text-xxl font-semibold tabular-nums text-ink">{doneInRange.length}</p>
               <p className="mt-1 text-sm text-ink-muted">
                 {doneAll} all time · {openTasks} open
+              </p>
+            </Card>
+            <Card className="p-4">
+              <p className="text-xs uppercase tracking-wide text-ink-muted">Study all time</p>
+              <p className="mt-2 text-xxl font-semibold tabular-nums text-ink">
+                {durationLabel(studyAll)}
+              </p>
+              <p className="mt-1 text-sm text-ink-muted">{study.items.length} sessions</p>
+            </Card>
+            <Card className="p-4">
+              <p className="text-xs uppercase tracking-wide text-ink-muted">Completed all time</p>
+              <p className="mt-2 text-xxl font-semibold tabular-nums text-ink">{doneAll}</p>
+              <p className="mt-1 text-sm text-ink-muted">
+                {subjects.items.filter((subject) => !subject.archived).length} subjects
               </p>
             </Card>
           </div>
@@ -463,10 +488,8 @@ export default function StatsPage() {
             />
           </div>
         </section>
-      ) : null}
 
-      {section === 'training' ? (
-        <section aria-labelledby="training-stats">
+      <section aria-labelledby="training-stats">
           <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
             <p className="text-sm text-ink-muted">
               {studyRange + ptRange > 0
@@ -477,7 +500,7 @@ export default function StatsPage() {
             </p>
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
             <Card className="p-4">
               <p className="text-xs uppercase tracking-wide text-ink-muted">Trained</p>
               <p className="mt-2 text-xxl font-semibold tabular-nums text-ink">
@@ -488,8 +511,51 @@ export default function StatsPage() {
             <Card className="p-4">
               <p className="text-xs uppercase tracking-wide text-ink-muted">Sessions</p>
               <p className="mt-2 text-xxl font-semibold tabular-nums text-ink">{ptRangeCount}</p>
-              <p className="mt-1 text-sm text-ink-muted">
-                {pt.items.length} all time · {Math.round(kmRange * 10) / 10} km
+              <p className="mt-1 text-sm text-ink-muted">{pt.items.length} all time</p>
+            </Card>
+            <Card className="p-4">
+              <p className="text-xs uppercase tracking-wide text-ink-muted">Distance</p>
+              <p className="mt-2 text-xxl font-semibold tabular-nums text-ink">
+                {Math.round(kmRange * 10) / 10}
+                <span className="ml-1 text-base font-medium text-ink-muted">km</span>
+              </p>
+              <p className="mt-1 text-sm text-ink-muted">average pace {avgPace}</p>
+            </Card>
+            <Card className="p-4">
+              <p className="text-xs uppercase tracking-wide text-ink-muted">Longest run</p>
+              <p className="mt-2 text-xxl font-semibold tabular-nums text-ink">
+                {Math.round(longestRunKm * 10) / 10}
+                <span className="ml-1 text-base font-medium text-ink-muted">km</span>
+              </p>
+              <p className="mt-1 text-sm text-ink-muted">personal best</p>
+            </Card>
+          </div>
+
+          <div className="mt-3 grid grid-cols-2 gap-3 lg:grid-cols-4">
+            <Card className="p-3">
+              <p className="text-[11px] uppercase tracking-wide text-ink-muted">Elevation</p>
+              <p className="mt-1.5 text-lg font-semibold tabular-nums text-ink">
+                {Math.round(elevationRange)} m
+              </p>
+            </Card>
+            <Card className="p-3">
+              <p className="text-[11px] uppercase tracking-wide text-ink-muted">Calories</p>
+              <p className="mt-1.5 text-lg font-semibold tabular-nums text-ink">
+                {Math.round(caloriesRange)} kcal
+              </p>
+            </Card>
+            <Card className="p-3">
+              <p className="text-[11px] uppercase tracking-wide text-ink-muted">Avg session</p>
+              <p className="mt-1.5 text-lg font-semibold tabular-nums text-ink">
+                {ptRangeCount > 0 ? durationLabel(Math.round(ptRange / ptRangeCount)) : '—'}
+              </p>
+            </Card>
+            <Card className="p-3">
+              <p className="text-[11px] uppercase tracking-wide text-ink-muted">Study balance</p>
+              <p className="mt-1.5 text-lg font-semibold tabular-nums text-ink">
+                {studyRange + ptRange > 0
+                  ? `${Math.round((studyRange / (studyRange + ptRange)) * 100)}%`
+                  : '—'}
               </p>
             </Card>
           </div>
@@ -611,8 +677,7 @@ export default function StatsPage() {
             </div>
           )}
         </div>
-        </section>
-      ) : null}
+      </section>
     </div>
   )
 }

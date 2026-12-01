@@ -27,6 +27,7 @@ import {
   isSameDay,
   minutesToLabel,
   occursOnDate,
+  startOfDay,
   startOfWeek,
   termState,
   toDate,
@@ -67,7 +68,7 @@ export default function TimetablePage() {
     } catch {
       // storage blocked; fall through to the default
     }
-    setView(stored ?? (small ? 'day' : 'week'))
+    setView(stored ?? (small ? 'day' : 'month'))
   }, [])
 
   useEffect(() => {
@@ -191,6 +192,34 @@ export default function TimetablePage() {
     occursOnDate(slot, selectedDate),
   )
 
+  const upcoming = (() => {
+    const today = startOfDay(new Date())
+    const end = addDays(today, 30)
+    const rows: Array<{ date: Date; slot: ClassSlot }> = []
+
+    for (const slot of items) {
+      if (slot.date) {
+        const date = new Date(`${slot.date}T00:00:00`)
+        if (!Number.isNaN(date.getTime()) && date >= today && date <= end) {
+          rows.push({ date, slot })
+        }
+        continue
+      }
+
+      for (let offset = 0; offset <= 30; offset += 1) {
+        const date = addDays(today, offset)
+        if (occursOnDate(slot, date)) rows.push({ date, slot })
+      }
+    }
+
+    return rows
+      .sort(
+        (a, b) =>
+          a.date.getTime() - b.date.getTime() || a.slot.startMinutes - b.slot.startMinutes,
+      )
+      .slice(0, 12)
+  })()
+
   return (
     <div>
       <PageHeader
@@ -285,8 +314,9 @@ export default function TimetablePage() {
       {classes.loading ? (
         <Skeleton className="h-96 w-full" />
       ) : view === 'month' ? (
-        <div className="overflow-x-auto rounded-card border border-border bg-surface">
-          <div className="min-w-[760px]">
+        <div className="space-y-4">
+          <div className="overflow-x-auto rounded-card border border-border bg-surface">
+            <div className="min-w-[760px]">
             <div className="grid grid-cols-7 border-b border-border">
               {DAY_LABELS.map((label) => (
                 <div
@@ -316,14 +346,15 @@ export default function TimetablePage() {
                       setView('day')
                     }}
                     className={cn(
-                      'min-h-24 border-b border-r border-border p-1.5 text-left align-top transition-colors hover:bg-surface-elevated',
+                      'min-h-28 border-b border-r border-border p-2 text-left align-top transition-colors hover:bg-surface-elevated',
                       !inMonth && 'bg-canvas',
+                      today && 'bg-accent-subtle/30',
                     )}
                   >
                     <div className="flex items-center justify-between">
                       <span
                         className={cn(
-                          'inline-flex size-5 items-center justify-center rounded-pill text-xs tabular-nums',
+                          'inline-flex size-6 items-center justify-center rounded-pill text-xs tabular-nums',
                           today
                             ? 'bg-accent-solid text-accent-fg'
                             : inMonth
@@ -334,12 +365,14 @@ export default function TimetablePage() {
                         {day.getDate()}
                       </span>
                       {due.length > 0 ? (
-                        <span aria-hidden className="size-1.5 rounded-pill bg-warning" />
+                        <span className="text-[10px] tabular-nums text-warning">
+                          {due.length} due
+                        </span>
                       ) : null}
                     </div>
 
-                    <div className="mt-1 space-y-0.5">
-                      {entries.slice(0, 2).map((slot) => {
+                    <div className="mt-1.5 space-y-1">
+                      {entries.slice(0, 3).map((slot) => {
                         const subject = slot.subjectId
                           ? subjectById.get(slot.subjectId)
                           : undefined
@@ -347,7 +380,7 @@ export default function TimetablePage() {
                         return (
                           <span
                             key={slot.id}
-                            className="block truncate rounded-[4px] border px-1 py-0.5 text-[10px] leading-tight"
+                            className="block truncate rounded-[4px] border px-1.5 py-0.5 text-[10px] leading-tight"
                             style={tagTint(color)}
                           >
                             <span className="tabular-nums text-ink-muted">
@@ -359,25 +392,74 @@ export default function TimetablePage() {
                           </span>
                         )
                       })}
-                      {entries.length > 2 ? (
+                      {entries.length > 3 ? (
                         <span className="block px-1 text-[10px] text-ink-muted">
-                          +{entries.length - 2} more
+                          +{entries.length - 3} more
                         </span>
                       ) : null}
-                      {due.slice(0, 2).map((task) => (
-                        <span
-                          key={task.id}
-                          className="block truncate px-1 text-[10px] text-warning"
-                        >
-                          • {task.title}
-                        </span>
-                      ))}
                     </div>
                   </button>
                 )
               })}
             </div>
           </div>
+
+          <section
+            aria-labelledby="upcoming-agenda"
+            className="overflow-hidden rounded-card border border-border bg-surface"
+          >
+            <div className="flex items-center justify-between border-b border-border px-4 py-3">
+              <h2 id="upcoming-agenda" className="text-sm font-medium text-ink">
+                Next 30 days
+              </h2>
+              <span className="text-xs text-ink-muted">{upcoming.length} entries</span>
+            </div>
+            {upcoming.length === 0 ? (
+              <p className="px-4 py-6 text-sm text-ink-muted">Nothing coming up.</p>
+            ) : (
+              <ul className="divide-y divide-border">
+                {upcoming.map(({ date, slot }) => {
+                  const subject = slot.subjectId ? subjectById.get(slot.subjectId) : undefined
+                  const color = slot.colorOverride ?? subject?.color ?? 'indigo'
+                  return (
+                    <li key={`${slot.id}-${date.toISOString()}`}>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setAnchor(date)
+                          setSelectedDay(dayOfWeek(date) - 1)
+                          setView('day')
+                        }}
+                        className="flex w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-surface-elevated"
+                      >
+                        <span className="w-12 shrink-0 text-xs tabular-nums text-ink-muted">
+                          {date.toLocaleDateString(undefined, {
+                            weekday: 'short',
+                            day: 'numeric',
+                          })}
+                        </span>
+                        <span
+                          aria-hidden
+                          className="h-8 w-1 shrink-0 rounded-pill"
+                          style={{ backgroundColor: `var(--tag-${color})` }}
+                        />
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate text-sm font-medium text-ink">
+                            {subject?.name ?? slot.title ?? 'Entry'}
+                          </span>
+                          <span className="block text-xs text-ink-muted">
+                            {minutesToLabel(slot.startMinutes)}–{minutesToLabel(slot.endMinutes)}
+                            {slot.room ? ` · ${slot.room}` : ''}
+                          </span>
+                        </span>
+                      </button>
+                    </li>
+                  )
+                })}
+              </ul>
+            )}
+          </section>
+        </div>
         </div>
       ) : view === 'week' ? (
         <div className="overflow-x-auto rounded-card border border-border bg-surface">
@@ -386,12 +468,18 @@ export default function TimetablePage() {
               className="grid"
               style={{
                 gridTemplateColumns: '52px repeat(7, minmax(0, 1fr))',
-                gridTemplateRows: `auto repeat(${rows}, 26px)`,
+                gridTemplateRows: `auto repeat(${rows}, 32px)`,
               }}
             >
               <div />
               {week.map((date) => (
-                <div key={date.toISOString()} className="border-l border-border px-1 pb-2 text-center">
+                <div
+                  key={date.toISOString()}
+                  className={cn(
+                    'border-l border-border px-1 pb-2 text-center',
+                    isSameDay(date, new Date()) && 'bg-accent-subtle/40',
+                  )}
+                >
                   <p className="text-[11px] font-medium uppercase tracking-wide text-ink-muted">
                     {DAY_LABELS[dayOfWeek(date) - 1]}
                   </p>
@@ -545,52 +633,72 @@ export default function TimetablePage() {
 
           <Card className="p-4">
             <div className="mb-3 flex items-center justify-between">
-              <p className="text-sm font-medium text-ink">{DAY_LONG[selectedDay]}</p>
-              <Badge tone="neutral">{selectedSlots.length} classes</Badge>
+              <p className="text-sm font-medium text-ink">
+                {selectedDate.toLocaleDateString(undefined, {
+                  weekday: 'long',
+                  day: 'numeric',
+                  month: 'long',
+                })}
+              </p>
+              <Badge tone="neutral">{selectedSlots.length} entries</Badge>
             </div>
 
             {selectedSlots.length === 0 ? (
               <p className="py-6 text-center text-sm text-ink-muted">Nothing scheduled.</p>
             ) : (
-              <ul className="space-y-2">
+              <ol className="space-y-1">
                 {selectedSlots.map((slot) => {
                   const subject = slot.subjectId ? subjectById.get(slot.subjectId) : undefined
                   const color = slot.colorOverride ?? subject?.color ?? 'indigo'
                   const label = subject?.name ?? slot.title ?? 'Entry'
+                  const now = new Date()
+                  const nowMinutes = now.getHours() * 60 + now.getMinutes()
+                  const active =
+                    isSameDay(selectedDate, now) &&
+                    nowMinutes >= slot.startMinutes &&
+                    nowMinutes < slot.endMinutes
                   return (
-                    <li key={slot.id}>
-                      <button
-                        type="button"
-                        onClick={() => setDialog({ open: true, slot, kind: slot.kind ?? 'class' })}
-                        className="flex w-full items-center gap-3 rounded-chip border p-3 text-left"
-                        style={tagTint(color)}
-                      >
+                    <li key={slot.id} className="grid grid-cols-[46px_1fr] gap-3">
+                      <p className="pt-3 text-right text-xs tabular-nums text-ink-muted">
+                        {minutesToLabel(slot.startMinutes)}
+                      </p>
+                      <div className="relative border-l border-border pb-1 pl-4">
                         <span
                           aria-hidden
-                          className="h-8 w-1 shrink-0 rounded-pill"
-                          style={tagBar(color)}
+                          className="absolute -left-[5px] top-[18px] size-2.5 rounded-pill ring-4 ring-surface"
+                          style={{ backgroundColor: `var(--tag-${color})` }}
                         />
-                        <span className="min-w-0 flex-1">
-                          <span className="block truncate text-sm font-medium text-ink">
-                            {label}
+                        <button
+                          type="button"
+                          onClick={() => setDialog({ open: true, slot, kind: slot.kind ?? 'class' })}
+                          className={cn(
+                            'w-full rounded-card border p-3 text-left transition-colors hover:bg-surface-elevated',
+                            active ? 'border-accent' : 'border-border',
+                          )}
+                          style={tagTint(color)}
+                        >
+                          <span className="flex items-start justify-between gap-3">
+                            <span className="min-w-0">
+                              <span className="block truncate text-sm font-medium text-ink">
+                                {label}
+                              </span>
+                              <span className="block text-xs text-ink-muted">
+                                {minutesToLabel(slot.startMinutes)}–
+                                {minutesToLabel(slot.endMinutes)}
+                                {slot.room ? ` · ${slot.room}` : ''}
+                                {slot.teacher ? ` · ${slot.teacher}` : ''}
+                              </span>
+                            </span>
+                            {active ? <Badge tone="accent">Now</Badge> : null}
                           </span>
-                          <span className="block text-xs text-ink-muted">
-                            {minutesToLabel(slot.startMinutes)}–{minutesToLabel(slot.endMinutes)}
-                            {slot.room ? ` · ${slot.room}` : ''}
-                            {slot.teacher ? ` · ${slot.teacher}` : ''}
-                          </span>
-                        </span>
-                      </button>
+                        </button>
+                      </div>
                     </li>
                   )
                 })}
-              </ul>
+              </ol>
             )}
           </Card>
-
-          <p className="mt-3 text-xs text-ink-muted">
-            Showing {selectedDate.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' })}
-          </p>
         </div>
       )}
 

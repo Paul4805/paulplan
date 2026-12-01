@@ -14,10 +14,11 @@ import {
   ErrorNote,
   PageHeader,
   Skeleton,
+  cn,
 } from '@/components/ui'
 import { useAuth } from '@/lib/auth'
 import { useCollection, useDoc, useNow, userPath } from '@/lib/db'
-import { tagDot } from '@/lib/tag'
+import { tagDot, tagTint } from '@/lib/tag'
 import {
   dayOfWeek,
   formatDue,
@@ -27,7 +28,7 @@ import {
   termState,
   toDate,
 } from '@/lib/time'
-import type { ClassSlot, Profile, StudySession, Subject, Task } from '@/lib/types'
+import type { ClassSlot, Profile, StudySession, Subject, TagColor, Task } from '@/lib/types'
 
 function greeting(hour: number): string {
   if (hour < 12) return 'Good morning'
@@ -67,7 +68,7 @@ export default function TodayPage() {
     return subject?.name ?? slot.title ?? 'Entry'
   }
 
-  const entryColor = (slot: ClassSlot): string => {
+  const entryColor = (slot: ClassSlot): TagColor => {
     const subject = slot.subjectId ? subjectById.get(slot.subjectId) : undefined
     return slot.colorOverride ?? subject?.color ?? 'indigo'
   }
@@ -280,32 +281,47 @@ export default function TodayPage() {
               }
             />
           ) : (
-            <ul className="space-y-2">
+            <ol className="space-y-1">
               {todaysClasses.map((slot) => {
                 const active =
                   todayMinutes >= slot.startMinutes && todayMinutes < slot.endMinutes
                 return (
-                  <li
-                    key={slot.id}
-                    className="flex items-center gap-3 rounded-card border border-border bg-surface p-3"
-                  >
-                    <span
-                      aria-hidden
-                      className="h-8 w-1 rounded-pill"
-                      style={{ backgroundColor: `var(--tag-${entryColor(slot)})` }}
-                    />
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate text-sm font-medium text-ink">{entryLabel(slot)}</p>
-                      <p className="text-xs text-ink-muted">
-                        {minutesToLabel(slot.startMinutes)}–{minutesToLabel(slot.endMinutes)}
-                        {slot.room ? ` · ${slot.room}` : ''}
-                      </p>
+                  <li key={slot.id} className="grid grid-cols-[46px_1fr] gap-3">
+                    <p className="pt-3 text-right text-xs tabular-nums text-ink-muted">
+                      {minutesToLabel(slot.startMinutes)}
+                    </p>
+                    <div className="relative border-l border-border pb-1 pl-4">
+                      <span
+                        aria-hidden
+                        className="absolute -left-[5px] top-[18px] size-2.5 rounded-pill ring-4 ring-surface"
+                        style={{ backgroundColor: `var(--tag-${entryColor(slot)})` }}
+                      />
+                      <div
+                        className={cn(
+                          'rounded-card border p-3',
+                          active ? 'border-accent' : 'border-border',
+                        )}
+                        style={tagTint(entryColor(slot))}
+                      >
+                        <div className="flex items-start justify-between gap-3">
+                          <div className="min-w-0">
+                            <p className="truncate text-sm font-medium text-ink">
+                              {entryLabel(slot)}
+                            </p>
+                            <p className="text-xs text-ink-muted">
+                              {minutesToLabel(slot.startMinutes)}–
+                              {minutesToLabel(slot.endMinutes)}
+                              {slot.room ? ` · ${slot.room}` : ''}
+                            </p>
+                          </div>
+                          {active ? <Badge tone="accent">Now</Badge> : null}
+                        </div>
+                      </div>
                     </div>
-                    {active ? <Badge tone="accent">Now</Badge> : null}
                   </li>
                 )
               })}
-            </ul>
+            </ol>
           )}
         </section>
 

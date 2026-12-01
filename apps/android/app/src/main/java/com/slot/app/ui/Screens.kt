@@ -1,6 +1,10 @@
 package com.slot.app.ui
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -8,8 +12,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
@@ -21,14 +29,15 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -36,10 +45,12 @@ import com.slot.app.core.design.Tokens
 import com.slot.app.data.ClassSlot
 import com.slot.app.data.SlotViewModel
 import com.slot.app.data.StudySession
+import com.slot.app.data.Subject
 import com.slot.app.data.TaskItem
 import com.slot.app.focus.FocusTimer
 import java.time.LocalDate
 import java.time.LocalTime
+import java.time.YearMonth
 import java.util.Calendar
 import java.util.Date
 
@@ -182,23 +193,73 @@ fun TodayScreen(
             EmptyHint("Nothing scheduled", "Add weekly classes, or drop in a one-off event.")
         } else {
             todays.forEach { slot ->
+                val subject = slot.subjectId?.let { subjectById[it] }
+                val dotColor = slot.color?.let { tagColor(it) } ?: subject?.let { tagColor(it.color) }
+                    ?: MaterialTheme.colorScheme.primary
+                val active = slot.startMinutes <= nowMinutes && nowMinutes < slot.endMinutes
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(Tokens.Space.s3),
+                    verticalAlignment = Alignment.Top,
                 ) {
                     Text(
                         text = minutesLabel(slot.startMinutes),
-                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.width(44.dp).padding(top = Tokens.Space.s3),
+                        textAlign = TextAlign.End,
+                        style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = entryLabel(slot),
-                            style = MaterialTheme.typography.bodyMedium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
+                    Column(
+                        modifier = Modifier.padding(horizontal = Tokens.Space.s2),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Box(
+                            Modifier
+                                .padding(top = Tokens.Space.s3)
+                                .size(8.dp)
+                                .clip(CircleShape)
+                                .background(dotColor),
                         )
+                        Box(
+                            Modifier
+                                .padding(top = Tokens.Space.s1)
+                                .width(1.dp)
+                                .height(48.dp)
+                                .background(MaterialTheme.colorScheme.outlineVariant),
+                        )
+                    }
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(bottom = Tokens.Space.s2)
+                            .clip(RoundedCornerShape(Tokens.Radius.card))
+                            .background(dotColor.copy(alpha = 0.10f))
+                            .border(
+                                1.dp,
+                                if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
+                                RoundedCornerShape(Tokens.Radius.card),
+                            )
+                            .padding(Tokens.Space.s3),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.Top,
+                        ) {
+                            Text(
+                                text = entryLabel(slot),
+                                style = MaterialTheme.typography.bodyMedium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
+                            )
+                            if (active) {
+                                Text(
+                                    "NOW",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                            }
+                        }
                         Text(
                             text = listOfNotNull(
                                 "${minutesLabel(slot.startMinutes)} - ${minutesLabel(slot.endMinutes)}",
@@ -206,13 +267,6 @@ fun TodayScreen(
                             ).joinToString(" - "),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    if (slot.startMinutes <= nowMinutes && nowMinutes < slot.endMinutes) {
-                        Text(
-                            "NOW",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.primary,
                         )
                     }
                 }
@@ -286,14 +340,17 @@ fun TimetableScreen(vm: SlotViewModel, modifier: Modifier = Modifier) {
     val profile by vm.profile.collectAsStateWithLifecycle()
     val subjectById = subjects.associateBy { it.id }
 
-    var selectedOffset by rememberSaveable { mutableIntStateOf(0) }
+    var view by rememberSaveable { mutableStateOf("day") }
+    var monthAnchor by remember { mutableStateOf(YearMonth.now()) }
+    var selectedDateString by rememberSaveable { mutableStateOf(LocalDate.now().toString()) }
     var classOpen by remember { mutableStateOf(false) }
     var entryKind by remember { mutableStateOf("class") }
     var deleteTarget by remember { mutableStateOf<ClassSlot?>(null) }
     var newSubjectOpen by remember { mutableStateOf(false) }
 
     val dateOptions = remember { (0..6).map { LocalDate.now().plusDays(it.toLong()) } }
-    val selectedDate = dateOptions[selectedOffset]
+    val selectedDate = runCatching { LocalDate.parse(selectedDateString) }
+        .getOrDefault(LocalDate.now())
 
     fun entryLabel(slot: ClassSlot): String =
         slot.subjectId?.let { subjectById[it]?.name } ?: slot.title ?: "Entry"
@@ -336,14 +393,25 @@ fun TimetableScreen(vm: SlotViewModel, modifier: Modifier = Modifier) {
             )
         }
 
+        Row(horizontalArrangement = Arrangement.spacedBy(Tokens.Space.s2)) {
+            listOf("day" to "Day", "month" to "Month").forEach { (value, label) ->
+                FilterChip(
+                    selected = view == value,
+                    onClick = { view = value },
+                    label = { Text(label) },
+                )
+            }
+        }
+
+        if (view == "day") {
         Row(
             modifier = Modifier.horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(Tokens.Space.s2),
         ) {
-            dateOptions.forEachIndexed { index, date ->
+            dateOptions.forEach { date ->
                 FilterChip(
-                    selected = selectedOffset == index,
-                    onClick = { selectedOffset = index },
+                    selected = selectedDate == date,
+                    onClick = { selectedDateString = date.toString() },
                     label = { Text(dateChip(date)) },
                 )
             }
@@ -398,6 +466,19 @@ fun TimetableScreen(vm: SlotViewModel, modifier: Modifier = Modifier) {
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+        } else {
+            MonthGrid(
+                anchor = monthAnchor,
+                classes = classes,
+                subjectById = subjectById,
+                onPrevious = { monthAnchor = monthAnchor.minusMonths(1) },
+                onNext = { monthAnchor = monthAnchor.plusMonths(1) },
+                onSelect = { date ->
+                    selectedDateString = date.toString()
+                    view = "day"
+                },
+            )
+        }
     }
 
     if (classOpen) {
@@ -407,11 +488,7 @@ fun TimetableScreen(vm: SlotViewModel, modifier: Modifier = Modifier) {
             onDismiss = { classOpen = false },
             onSave = { kind, subjectId, title, color, day, start, end, room, date ->
                 vm.addEntry(kind, subjectId, title, color, day, start, end, room, date)
-                val target = date ?: dateOptions
-                    .firstOrNull { it.dayOfWeek.value == day }
-                    ?.toString()
-                val index = dateOptions.indexOfFirst { it.toString() == target }
-                if (index >= 0) selectedOffset = index
+                if (date != null) selectedDateString = date
             },
         )
     }
@@ -431,6 +508,106 @@ fun TimetableScreen(vm: SlotViewModel, modifier: Modifier = Modifier) {
             body = "${entryLabel(slot)} on ${dayLabel(slot.dayOfWeek)} at ${minutesLabel(slot.startMinutes)}.",
             onDismiss = { deleteTarget = null },
             onConfirm = { vm.deleteClass(slot.id) },
+        )
+    }
+}
+
+@Composable
+private fun MonthGrid(
+    anchor: YearMonth,
+    classes: List<ClassSlot>,
+    subjectById: Map<String, Subject>,
+    onPrevious: () -> Unit,
+    onNext: () -> Unit,
+    onSelect: (LocalDate) -> Unit,
+) {
+    val first = anchor.atDay(1)
+    val start = first.with(java.time.DayOfWeek.MONDAY)
+    val days = (0 until 42).map { start.plusDays(it.toLong()) }
+
+    Column(verticalArrangement = Arrangement.spacedBy(Tokens.Space.s2)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            TextButton(onClick = onPrevious) { Text("‹") }
+            Text(
+                anchor.month.name.lowercase().replaceFirstChar { it.uppercase() } + " ${anchor.year}",
+                style = MaterialTheme.typography.titleMedium,
+            )
+            TextButton(onClick = onNext) { Text("›") }
+        }
+
+        Row(modifier = Modifier.fillMaxWidth()) {
+            DAY_LABELS.forEach { label ->
+                Text(
+                    label,
+                    modifier = Modifier.weight(1f),
+                    textAlign = TextAlign.Center,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+
+        for (week in 0 until 6) {
+            Row(modifier = Modifier.fillMaxWidth()) {
+                for (dayIndex in 0 until 7) {
+                    val date = days[week * 7 + dayIndex]
+                    val inMonth = date.month == anchor.month
+                    val today = date == LocalDate.now()
+                    val entries = classes.filter { occursOn(it, date) }
+                    val base = Modifier
+                        .weight(1f)
+                        .height(58.dp)
+                        .padding(1.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable { onSelect(date) }
+                    Box(
+                        modifier = if (today) {
+                            base.background(MaterialTheme.colorScheme.primary.copy(alpha = 0.10f))
+                        } else {
+                            base
+                        },
+                    ) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(Tokens.Space.s1),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            Text(
+                                date.dayOfMonth.toString(),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = when {
+                                    today -> MaterialTheme.colorScheme.primary
+                                    inMonth -> MaterialTheme.colorScheme.onSurface
+                                    else -> MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                                entries.take(3).forEach { slot ->
+                                    val subject = slot.subjectId?.let { subjectById[it] }
+                                    val color = slot.color?.let { tagColor(it) }
+                                        ?: subject?.let { tagColor(it.color) }
+                                        ?: MaterialTheme.colorScheme.primary
+                                    Box(
+                                        Modifier
+                                            .size(4.dp)
+                                            .clip(CircleShape)
+                                            .background(color),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        Text(
+            "Tap a day to open it. Dots show scheduled entries.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
 }

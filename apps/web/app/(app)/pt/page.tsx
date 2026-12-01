@@ -122,6 +122,25 @@ export default function TrainingPage() {
 
   const weekMinutes = thisWeek.reduce((total, session) => total + session.durationMinutes, 0)
   const weekKm = thisWeek.reduce((total, session) => total + (session.distanceKm ?? 0), 0)
+  const allMinutes = sessions.items.reduce((total, session) => total + session.durationMinutes, 0)
+  const longestRunKm = sessions.items.reduce((best, session) => Math.max(best, session.distanceKm ?? 0), 0)
+  const totalElevation = sessions.items.reduce((total, session) => total + (session.elevationGain ?? 0), 0)
+  const totalCalories = sessions.items.reduce((total, session) => total + (session.calories ?? 0), 0)
+  const weekRunDistance = thisWeek
+    .filter((session) => session.type === 'run')
+    .reduce((total, session) => total + (session.distanceKm ?? 0), 0)
+  const weekRunMinutes = thisWeek
+    .filter((session) => session.type === 'run')
+    .reduce((total, session) => total + session.durationMinutes, 0)
+  const avgPace =
+    weekRunDistance > 0
+      ? (() => {
+          const seconds = (weekRunMinutes * 60) / weekRunDistance
+          return `${Math.floor(seconds / 60)}:${Math.round(seconds % 60)
+            .toString()
+            .padStart(2, '0')} /km`
+        })()
+      : '—'
 
   if (!user) return null
 
@@ -271,7 +290,7 @@ export default function TrainingPage() {
         </div>
       ) : null}
 
-      <section className="grid grid-cols-2 gap-3">
+      <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Card className="p-4">
           <p className="text-xs font-medium uppercase tracking-wide text-ink-muted">This week</p>
           <p className="mt-2 text-xxl font-semibold leading-none tabular-nums tracking-tight text-ink">
@@ -286,13 +305,54 @@ export default function TrainingPage() {
         <Card className="p-4">
           <p className="text-xs font-medium uppercase tracking-wide text-ink-muted">All time</p>
           <p className="mt-2 text-xxl font-semibold leading-none tabular-nums tracking-tight text-ink">
-            {Math.round(
-              (sessions.items.reduce((total, session) => total + session.durationMinutes, 0) / 60) *
-                10,
-            ) / 10}
+            {Math.round((allMinutes / 60) * 10) / 10}
             <span className="ml-1 text-base font-medium text-ink-muted">h</span>
           </p>
           <p className="mt-1 text-sm text-ink-muted">{sessions.items.length} sessions</p>
+        </Card>
+
+        <Card className="p-4">
+          <p className="text-xs font-medium uppercase tracking-wide text-ink-muted">Longest run</p>
+          <p className="mt-2 text-xxl font-semibold leading-none tabular-nums tracking-tight text-ink">
+            {Math.round(longestRunKm * 10) / 10}
+            <span className="ml-1 text-base font-medium text-ink-muted">km</span>
+          </p>
+          <p className="mt-1 text-sm text-ink-muted">personal best</p>
+        </Card>
+
+        <Card className="p-4">
+          <p className="text-xs font-medium uppercase tracking-wide text-ink-muted">Average pace</p>
+          <p className="mt-2 text-xxl font-semibold leading-none tabular-nums tracking-tight text-ink">
+            {avgPace}
+          </p>
+          <p className="mt-1 text-sm text-ink-muted">runs this week</p>
+        </Card>
+      </section>
+
+      <section className="mt-3 grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <Card className="p-3">
+          <p className="text-[11px] uppercase tracking-wide text-ink-muted">Distance this week</p>
+          <p className="mt-1.5 text-lg font-semibold tabular-nums text-ink">
+            {Math.round(weekKm * 10) / 10} km
+          </p>
+        </Card>
+        <Card className="p-3">
+          <p className="text-[11px] uppercase tracking-wide text-ink-muted">Elevation all time</p>
+          <p className="mt-1.5 text-lg font-semibold tabular-nums text-ink">
+            {Math.round(totalElevation)} m
+          </p>
+        </Card>
+        <Card className="p-3">
+          <p className="text-[11px] uppercase tracking-wide text-ink-muted">Calories all time</p>
+          <p className="mt-1.5 text-lg font-semibold tabular-nums text-ink">
+            {Math.round(totalCalories)} kcal
+          </p>
+        </Card>
+        <Card className="p-3">
+          <p className="text-[11px] uppercase tracking-wide text-ink-muted">Disciplines</p>
+          <p className="mt-1.5 text-lg font-semibold tabular-nums text-ink">
+            {new Set(sessions.items.map((session) => session.type)).size}
+          </p>
         </Card>
       </section>
 
