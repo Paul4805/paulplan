@@ -138,11 +138,29 @@ object GarminSync {
         }
 
         val collection = db.collection("users").document(uid).collection("ptSessions")
-        val existing = collection.get().await().documents
-            .mapNotNull { document ->
-                document.getString("externalId")?.let { it to document }
+        val documents = collection.get().await().documents
+
+        // Repair duplicates left by earlier concurrent syncs: keep one document
+        // per Garmin activity id before importing anything new.
+        val kept = mutableListOf<com.google.firebase.firestore.DocumentSnapshot>()
+        val grouped = documents
+            .filter { !it.getString("externalId").isNullOrBlank() }
+            .groupBy { it.getString("externalId")!! }
+        for ((_, group) in grouped) {
+            if (group.size == 1) {
+                kept += group[0]
+                continue
             }
-            .toMap()
+            val keep = group.maxByOrNull {
+                it.getTimestamp("updatedAt")?.toDate()?.time ?: 0L
+            } ?: group[0]
+            kept += keep
+            for (duplicate in group) {
+                if (duplicate.id == keep.id) continue
+                runCatching { duplicate.reference.delete().await() }
+            }
+        }
+        val existing = kept.associateBy { it.getString("externalId")!! }
 
         var imported = 0
         var start = 0
@@ -179,24 +197,26 @@ object GarminSync {
                     continue
                 }
 
-                collection.add(
-                    mapOf(
-                        "type" to activity.type,
-                        "title" to activity.title,
-                        "startedAt" to Timestamp(activity.startedAt),
-                        "durationMinutes" to activity.minutes.toLong(),
-                        "distanceKm" to activity.km,
-                        "source" to "garmin-api",
-                        "externalId" to activity.id,
-                        "notes" to "",
-                        "avgHr" to activity.avgHr,
-                        "maxHr" to activity.maxHr,
-                        "elevationGain" to activity.elevationGain,
-                        "calories" to activity.calories,
-                        "createdAt" to FieldValue.serverTimestamp(),
-                        "updatedAt" to FieldValue.serverTimestamp(),
-                    ),
-                ).await()
+                val documentId = "garmin-${activity.id}"
+                val payload = mutableMapOf<String, Any?>(
+                    "type" to activity.type,
+                    "title" to activity.title,
+                    "startedAt" to Timestamp(activity.startedAt),
+                    "durationMinutes" to activity.minutes.toLong(),
+                    "distanceKm" to activity.km,
+                    "source" to "garmin-api",
+                    "externalId" to activity.id,
+                    "notes" to "",
+                    "avgHr" to activity.avgHr,
+                    "maxHr" to activity.maxHr,
+                    "elevationGain" to activity.elevationGain,
+                    "calories" to activity.calories,
+                    "updatedAt" to FieldValue.serverTimestamp(),
+                )
+                if (existing[activity.id] == null) {
+                    payload["createdAt"] = FieldValue.serverTimestamp()
+                }
+                collection.document(documentId).set(payload, SetOptions.merge()).await()
                 imported += 1
             }
 
