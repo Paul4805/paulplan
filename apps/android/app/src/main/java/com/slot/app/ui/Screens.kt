@@ -567,13 +567,18 @@ private fun MonthGrid(
                     val entries = classes.filter { occursOn(it, date) }
                     val base = Modifier
                         .weight(1f)
-                        .height(58.dp)
+                        .height(56.dp)
                         .padding(1.dp)
                         .clip(RoundedCornerShape(8.dp))
+                        .border(
+                            0.5.dp,
+                            MaterialTheme.colorScheme.outline.copy(alpha = if (inMonth) 0.55f else 0.18f),
+                            RoundedCornerShape(8.dp),
+                        )
                         .clickable { onSelect(date) }
                     Box(
                         modifier = if (today) {
-                            base.background(MaterialTheme.colorScheme.primary.copy(alpha = 0.10f))
+                            base.background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f))
                         } else {
                             base
                         },
