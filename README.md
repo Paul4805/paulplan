@@ -1,6 +1,6 @@
 # PaulPlan
 
-A minimal, offline-first college schedule manager: weekly timetable, tasks, study sessions, physical training, and alarms — on the web and on Android, sharing one account and one dataset in real time.
+A minimal, offline-first college schedule manager: weekly timetable, tasks, focus sessions with a growing crystal, physical training, and dense stats — on the web and on Android, sharing one account and one dataset in real time.
 
 Built by [J Paul Masillamni](https://github.com/Paul4805). Named for him, designed to be forked.
 
@@ -10,11 +10,12 @@ Built by [J Paul Masillamni](https://github.com/Paul4805). Named for him, design
 
 | | |
 |---|---|
-| **Timetable** | Weekly classes and free-standing events (talks, meetings, church, football). Events default to today's date and can be one-off or weekly. Month grid, week hour-grid, day list. Each entry carries a colour. |
+| **Timetable** | Weekly classes and free-standing events (talks, meetings, church, football). Events default to today's date and can be one-off or weekly. A month grid (the desktop default) shows up to three entries per day, with a week hour-grid, a day timeline, a next-30-days agenda, and drag-to-reschedule. Each entry carries a colour. |
 | **Tasks** | Deadlines, subject links, priorities, todo/doing/done; list and drag-and-drop kanban on the web. Completed tasks hide after 24 hours and are removed after 30 days, while an all-time completed count is kept. |
-| **Study** | Pomodoro timer that survives a closed tab, plus a foreground service on Android that keeps counting, posts a notification when focus or a break ends, and logs the session. Session logging, per-subject progress and weekly targets. |
-| **Training** | Runs, football, gym. Automatic Garmin sync from the Android app, including sleep, steps and HRV, plus per-session detail (pace, heart rate, elevation, calories). Garmin export and Strava CSV remain fallbacks. |
-| **Stats** | Week / month / term ranges, 12-week heatmaps, streaks, academic and training totals, study-vs-training balance, recovery cards, and per-subject/type breakdowns. |
+| **Focus** | Pomodoro with user-set focus, short-break, and long-break lengths (presets or any value from 1 to 180 minutes). A faceted crystal cluster grows inside the timer and shifts colour as the session progresses. The timer survives a closed tab on the web; Android runs a foreground service that keeps counting, posts a notification when focus or a break ends, and logs the session. |
+| **Training** | Runs, football, gym. A sessions-only list opens a detail sheet with distance, time, pace, average/max heart rate, elevation, calories, speed, climb per km, and source. Automatic Garmin sync from the Android app adds sleep, steps and HRV; Garmin export and Strava CSV remain fallbacks. |
+| **Stats** | Week / month / term ranges with an Academics / Training switch. Both sides are dense: four headline cards, all-time totals, charts, breakdowns, 12-week heatmaps, streaks and recovery. Training also has a **Show more** panel with weekly load, a pace trend, and a large stat grid. |
+| **Design** | One neutral light/dark palette generated for web and Android from a single token file, a single indigo accent, line icons throughout, and a calm, timeline-driven layout. |
 | **Alarms** | Exact local alarms on Android (`setAlarmClock`), full-screen over the lock screen, snooze/dismiss synced back to Firestore. Task due-date reminders, a one-tap test alarm, and a first-run permission check. Web shows in-page and desktop notifications while a tab is open. |
 | **Term** | Term name and dates; weekly classes hide outside the window, and "archive term" hides subjects/tasks and clears the timetable without losing history. |
 | **Data** | JSON backup and restore, plus in-app account deletion on web and Android. |
@@ -23,16 +24,22 @@ Built by [J Paul Masillamni](https://github.com/Paul4805). Named for him, design
 
 ## Screenshots
 
-![Stats: study and training heatmaps, streaks, range filter, recovery, and recent sessions](docs/screenshots/stats.png)
-
-![Run detail: duration, distance, pace, heart rate, elevation and calories](docs/screenshots/stats-detail.png)
-
-| Today | Week timetable |
+| Today — timeline | Timetable — month |
 | --- | --- |
-| ![Today](docs/screenshots/today.png) | ![Week timetable](docs/screenshots/timetable.png) |
+| ![Today: time rail, tinted class card, and open tasks](docs/screenshots/today.png) | ![Month grid with entries, today highlight, and due markers](docs/screenshots/timetable.png) |
+
+| Focus — crystal growth | Training — sessions |
+| --- | --- |
+| ![Focus timer with a growing crystal cluster](docs/screenshots/focus.png) | ![Training session cards](docs/screenshots/training.png) |
+
+| Stats — Academics | Stats — Training, expanded |
+| --- | --- |
+| ![Dense academic stats with heatmap](docs/screenshots/stats.png) | ![Weekly load, pace trend, and dense training stats](docs/screenshots/stats-training.png) |
+
+![Session detail: distance, time, pace, heart rate, elevation and calories](docs/screenshots/stats-detail.png)
 
 <p align="center">
-  <img src="docs/screenshots/stats-mobile.png" alt="PaulPlan Stats on a phone" width="360" />
+  <img src="docs/screenshots/stats-mobile.png" alt="PaulPlan Stats on a phone" width="320" />
 </p>
 
 ## Stack (and the constraints that shaped it)
@@ -65,6 +72,16 @@ Those constraints are deliberate:
 
 There is no server. Both clients read and write Firestore directly under per-user rules. The Android app is also the Garmin sync agent, because Garmin's API sends no CORS headers and a browser cannot call it.
 
+## Design system
+
+One neutral light/dark palette and one indigo accent, generated for web and Android from [`packages/design-tokens/tokens.json`](packages/design-tokens/tokens.json). `pnpm tokens` regenerates CSS variables, the Tailwind scale, and Kotlin `Tokens.kt`.
+
+- Shared primitives: `PageHeader`, `Card`, `Stat`, `Segmented`, `Dialog` on web; `StatCard`, `SectionTitle`, `TaskRow` on Android.
+- Inline line icons on web (no icon dependency) and `material-icons-core` on Android.
+- The focus crystal is a small SVG/Canvas scene driven by timer progress; it respects reduced-motion settings.
+
+Full component and token notes: [`docs/ui.md`](docs/ui.md).
+
 ## Quick start
 
 ```powershell
@@ -78,6 +95,15 @@ You need a Firebase project and two local config files first — full steps in [
 2. Copy `apps/web/.env.example` → `apps/web/.env.local` and fill in the web config.
 3. Copy `apps/android/local.properties.example` → `apps/android/local.properties`, set `sdk.dir` and the same Firebase values.
 4. `firebase login && firebase use --add`, then `firebase deploy --only firestore:rules,hosting`.
+
+## Focus
+
+- Three phases: **Focus**, **Short break**, **Long break**.
+- Every phase has presets and a **Custom** value from **1 to 180 minutes**. Lengths live in `meta/profile.pomodoro` and sync between web and Android; changing one resets the paused clock immediately.
+- The timer is surrounded by a **crystal cluster** that grows with elapsed progress. Colour drifts through the session and is phase-tinted; a small seed cluster is always visible. Sparkles and glow pulse while the timer is running and freeze on pause.
+- **Web:** the timer stores an absolute end time in `localStorage`, so it keeps counting after the tab closes. **Android:** a foreground service keeps the countdown alive, posts a notification when a phase ends, and survives the app being backgrounded.
+- Completing a focus phase logs a study session (with the optional subject); breaks do not.
+- Motion respects `prefers-reduced-motion` on the web; the growth itself still reflects progress.
 
 ## Garmin (automatic)
 
@@ -105,8 +131,9 @@ No key? **Training → Import** still accepts a Garmin data-export `summarizedAc
 Everything lives under the signed-in user; rules only allow `request.auth.uid == uid`.
 
 ```
-users/{uid}/meta/profile          settings, timezone, schemaVersion
+users/{uid}/meta/profile          settings, timezone, pomodoro lengths, schemaVersion
 users/{uid}/meta/garmin           sync status (never the API key)
+users/{uid}/meta/taskStats        all-time completed count
 users/{uid}/subjects/{id}         name, code, colour, teacher, room, target hours
 users/{uid}/classes/{id}          timetable entries: class (subjectId) or event (title)
 users/{uid}/terms/{id}            optional term bounds and timezone
@@ -148,6 +175,7 @@ packages/design-tokens/    tokens.json -> CSS variables, Tailwind scale, Kotlin 
 packages/rules-tests/      Firestore rules tests (emulator)
 docs/schema.md             data contract
 docs/setup.md              toolchain, Firebase, first run
+docs/ui.md                 palette, components, icons, focus visual, accessibility
 docs/fork.md               make it yours: rename, new Firebase project, deploy
 firestore.rules            access control (tested)
 firebase.json              Hosting + emulator config
@@ -165,9 +193,11 @@ Fork it, point it at your own Firebase project, and change the name. [`docs/fork
 | Web typecheck + lint | clean |
 | Static export | 11 routes |
 | Firestore rules (emulator) | 26 passed |
-| Android build + lint | debug APK built; 0 lint errors |
+| Android build + lint | debug APK built; 0 lint errors (8 informational warnings) |
+| Samsung Galaxy S23 (`SM-S911B`) | month calendar, focus crystal, custom focus/break lengths, session detail, and Stats **Show more** verified on device |
 | Alarms on a Galaxy S23 | fired full-screen, snoozed, survived reboot without launching the app |
-| Garmin sync | 33 activities imported automatically |
+| Web deployment | live on Firebase Hosting (static export) |
+| Garmin sync | 35 sessions imported automatically |
 
 ## Known limitations
 
@@ -177,6 +207,7 @@ Fork it, point it at your own Firebase project, and change the name. [`docs/fork
 - **Single-user by design.** Rules are owner-only; there is no sharing.
 - **Sideloaded Android app.** No Play Store, so updates are manual APKs.
 - **The Garmin key lives on the phone.** A reinstall keeps it; a factory reset means pasting it again.
+- **The focus crystal is decorative.** It reflects the current session only; there is no persistent "garden" or collection of past crystals.
 
 ## License
 
