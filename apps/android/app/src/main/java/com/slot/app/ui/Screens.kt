@@ -6,6 +6,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -735,6 +737,7 @@ fun TasksScreen(vm: SlotViewModel, modifier: Modifier = Modifier) {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun FocusScreen(vm: SlotViewModel, modifier: Modifier = Modifier) {
     val context = LocalContext.current
@@ -757,6 +760,9 @@ fun FocusScreen(vm: SlotViewModel, modifier: Modifier = Modifier) {
     val progress = 1f - timer.remainingSec.toFloat() / total.toFloat()
     val focusPresets = listOf(15, 25, 45, 60)
     val breakPresets = listOf(3, 5, 10, 15)
+    val activePresets = if (timer.phase == "focus") focusPresets else breakPresets
+    val activeMinutes = if (timer.phase == "focus") focusMinutes else shortMinutes
+    val phaseHint = if (timer.phase == "focus") "Deep work" else "Quick reset"
     var customTarget by remember { mutableStateOf<String?>(null) }
     var customText by remember { mutableStateOf("") }
 
@@ -781,62 +787,6 @@ fun FocusScreen(vm: SlotViewModel, modifier: Modifier = Modifier) {
             }
         }
 
-        Text(
-            "Focus length",
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Row(
-            modifier = Modifier.horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(Tokens.Space.s2),
-        ) {
-            focusPresets.forEach { minutes ->
-                FilterChip(
-                    selected = focusMinutes == minutes,
-                    onClick = {
-                        vm.setFocusMinutes(minutes)
-                        if (!timer.running && timer.phase == "focus") {
-                            FocusTimer.setPhase(context, "focus", minutes, shortMinutes)
-                        }
-                    },
-                    label = { Text("${minutes}m") },
-                )
-            }
-            FilterChip(
-                selected = focusMinutes !in focusPresets,
-                onClick = { customTarget = "focus" },
-                label = { Text(if (focusMinutes in focusPresets) "Custom…" else "${focusMinutes}m") },
-            )
-        }
-
-        Text(
-            "Break length",
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Row(
-            modifier = Modifier.horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(Tokens.Space.s2),
-        ) {
-            breakPresets.forEach { minutes ->
-                FilterChip(
-                    selected = shortMinutes == minutes,
-                    onClick = {
-                        vm.setBreakMinutes(minutes)
-                        if (!timer.running && timer.phase == "short") {
-                            FocusTimer.setPhase(context, "short", focusMinutes, minutes)
-                        }
-                    },
-                    label = { Text("${minutes}m") },
-                )
-            }
-            FilterChip(
-                selected = shortMinutes !in breakPresets,
-                onClick = { customTarget = "short" },
-                label = { Text(if (shortMinutes in breakPresets) "Custom…" else "${shortMinutes}m") },
-            )
-        }
-
         Column(
             modifier = Modifier.fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -848,10 +798,58 @@ fun FocusScreen(vm: SlotViewModel, modifier: Modifier = Modifier) {
             )
             ProgressBar(progress, modifier = Modifier.padding(horizontal = Tokens.Space.s6))
             Text(
-                if (timer.running) "Counting down" else "Paused",
+                "${if (timer.running) "Counting down" else "Paused"} · $phaseHint",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(Tokens.Space.s1),
+            ) {
+                Text(
+                    if (timer.phase == "focus") "Focus length" else "Break length",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(Tokens.Space.s2),
+                    verticalArrangement = Arrangement.spacedBy(Tokens.Space.s1),
+                ) {
+                    activePresets.forEach { minutes ->
+                        FilterChip(
+                            selected = activeMinutes == minutes,
+                            onClick = {
+                                if (timer.phase == "focus") {
+                                    vm.setFocusMinutes(minutes)
+                                    if (!timer.running) {
+                                        FocusTimer.setPhase(context, "focus", minutes, shortMinutes)
+                                    }
+                                } else {
+                                    vm.setBreakMinutes(minutes)
+                                    if (!timer.running) {
+                                        FocusTimer.setPhase(context, "short", focusMinutes, minutes)
+                                    }
+                                }
+                            },
+                            label = { Text("${minutes}m") },
+                        )
+                    }
+                    FilterChip(
+                        selected = activeMinutes !in activePresets,
+                        onClick = {
+                            customTarget = if (timer.phase == "focus") "focus" else "short"
+                        },
+                        label = {
+                            Text(
+                                if (activeMinutes in activePresets) "Custom…"
+                                else "${activeMinutes}m",
+                            )
+                        },
+                    )
+                }
+            }
+
             Row(horizontalArrangement = Arrangement.spacedBy(Tokens.Space.s2)) {
                 Button(
                     onClick = {

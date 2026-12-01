@@ -35,6 +35,17 @@ interface TimerState {
 
 const STORE_KEY = 'slot-pomodoro'
 
+const PHASE_OPTIONS: Array<{
+  phase: Phase
+  label: string
+  hint: string
+  presets: number[]
+}> = [
+  { phase: 'focus', label: 'Focus', hint: 'Deep work', presets: [15, 25, 45, 60] },
+  { phase: 'short', label: 'Short break', hint: 'Quick reset', presets: [3, 5, 10, 15] },
+  { phase: 'long', label: 'Long break', hint: 'Proper rest', presets: [10, 15, 20, 30] },
+]
+
 interface LoadedTimer {
   state: TimerState
   expired: boolean
@@ -161,6 +172,9 @@ export default function FocusPage() {
     remainingSec: focusMinutes * 60,
     subjectId: '',
   })
+  const phaseOption = PHASE_OPTIONS.find((option) => option.phase === timer.phase) ?? PHASE_OPTIONS[0]!
+  const phaseMinutes =
+    timer.phase === 'focus' ? focusMinutes : timer.phase === 'short' ? shortMinutes : longMinutes
   const [hydrated, setHydrated] = useState(false)
   const [recovered, setRecovered] = useState<TimerState | null>(null)
   const finishedFor = useRef<number | null>(null)
@@ -394,48 +408,21 @@ export default function FocusPage() {
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
         <Card className="flex flex-col items-center gap-6 p-6 sm:p-10">
           <div className="flex items-center gap-1 rounded-pill border border-border p-1">
-            {(
-              [
-                ['focus', 'Focus'],
-                ['short', 'Short break'],
-                ['long', 'Long break'],
-              ] as Array<[Phase, string]>
-            ).map(([phase, label]) => (
+            {PHASE_OPTIONS.map((option) => (
               <button
-                key={phase}
+                key={option.phase}
                 type="button"
-                onClick={() => setPhase(phase)}
-                aria-pressed={timer.phase === phase}
+                onClick={() => setPhase(option.phase)}
+                aria-pressed={timer.phase === option.phase}
                 className={
-                  timer.phase === phase
+                  timer.phase === option.phase
                     ? 'rounded-pill bg-accent-subtle px-3 py-1.5 text-sm font-medium text-accent-text'
                     : 'rounded-pill px-3 py-1.5 text-sm font-medium text-ink-muted hover:text-ink'
                 }
               >
-                {label}
+                {option.label}
               </button>
             ))}
-          </div>
-
-          <div className="w-full max-w-sm space-y-4">
-            <DurationPicker
-              label="Focus length"
-              value={focusMinutes}
-              presets={[15, 25, 45, 60]}
-              onSelect={(minutes) => void applyPomodoro({ focus: minutes })}
-            />
-            <DurationPicker
-              label="Short break"
-              value={shortMinutes}
-              presets={[3, 5, 10, 15]}
-              onSelect={(minutes) => void applyPomodoro({ short: minutes })}
-            />
-            <DurationPicker
-              label="Long break"
-              value={longMinutes}
-              presets={[10, 15, 20, 30]}
-              onSelect={(minutes) => void applyPomodoro({ long: minutes })}
-            />
           </div>
 
           <div className="relative flex size-64 items-center justify-center">
@@ -458,14 +445,40 @@ export default function FocusPage() {
               <p className="text-[56px] font-semibold leading-none tabular-nums tracking-tight text-ink">
                 {hydrated ? formatClock(timer.remainingSec) : formatClock(duration * 60)}
               </p>
-              <p className="mt-2 text-xs uppercase tracking-widest text-ink-muted">{timer.phase}</p>
+              <p className="mt-2 text-xs font-medium uppercase tracking-widest text-ink-muted">
+                {phaseOption.label} · {phaseOption.hint}
+              </p>
             </div>
           </div>
 
-          <div className="flex w-full max-w-sm flex-col gap-3">
+          <DurationPicker
+            label={phaseOption.label === 'Focus' ? 'Focus length' : `${phaseOption.label} length`}
+            value={phaseMinutes}
+            presets={phaseOption.presets}
+            onSelect={(minutes) => {
+              if (timer.phase === 'focus') void applyPomodoro({ focus: minutes })
+              else if (timer.phase === 'short') void applyPomodoro({ short: minutes })
+              else void applyPomodoro({ long: minutes })
+            }}
+          />
+
+          <div className="flex items-center justify-center gap-2">
+            <Button onClick={toggle} className="h-10 min-w-32">
+              {timer.running ? 'Pause' : 'Start'}
+            </Button>
+            <Button variant="secondary" onClick={reset}>
+              Reset
+            </Button>
+            <Button variant="ghost" onClick={skip}>
+              Skip
+            </Button>
+          </div>
+
+          <div className="w-full max-w-sm border-t border-border pt-4">
             <Field label="Subject" htmlFor="focus-subject">
               <Select
                 id="focus-subject"
+                className="h-9 text-sm"
                 value={timer.subjectId}
                 onChange={(event) =>
                   setTimer((current) => ({ ...current, subjectId: event.target.value }))
@@ -479,18 +492,6 @@ export default function FocusPage() {
                 ))}
               </Select>
             </Field>
-
-            <div className="flex items-center justify-center gap-2 pt-1">
-              <Button onClick={toggle} className="min-w-28">
-                {timer.running ? 'Pause' : 'Start'}
-              </Button>
-              <Button variant="secondary" onClick={reset}>
-                Reset
-              </Button>
-              <Button variant="ghost" onClick={skip}>
-                Skip
-              </Button>
-            </div>
           </div>
 
         </Card>
