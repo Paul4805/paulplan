@@ -19,16 +19,19 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -44,6 +47,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.slot.app.core.design.Tokens
@@ -751,6 +755,9 @@ fun FocusScreen(vm: SlotViewModel, modifier: Modifier = Modifier) {
     val todaySessions = sessions.filter { isToday(it.startedAt) }
     val total = (timer.minutes * 60).coerceAtLeast(1)
     val progress = 1f - timer.remainingSec.toFloat() / total.toFloat()
+    val focusPresets = listOf(15, 25, 45, 60)
+    var customOpen by remember { mutableStateOf(false) }
+    var customText by remember { mutableStateOf("") }
 
     Column(
         modifier = modifier
@@ -771,6 +778,34 @@ fun FocusScreen(vm: SlotViewModel, modifier: Modifier = Modifier) {
                     label = { Text(label) },
                 )
             }
+        }
+
+        Text(
+            "Focus length",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Row(
+            modifier = Modifier.horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(Tokens.Space.s2),
+        ) {
+            focusPresets.forEach { minutes ->
+                FilterChip(
+                    selected = focusMinutes == minutes,
+                    onClick = {
+                        vm.setFocusMinutes(minutes)
+                        if (!timer.running) {
+                            FocusTimer.setPhase(context, "focus", minutes, shortMinutes)
+                        }
+                    },
+                    label = { Text("${minutes}m") },
+                )
+            }
+            FilterChip(
+                selected = focusMinutes !in focusPresets,
+                onClick = { customOpen = true },
+                label = { Text(if (focusMinutes in focusPresets) "Custom…" else "${focusMinutes}m") },
+            )
         }
 
         Column(
@@ -855,5 +890,40 @@ fun FocusScreen(vm: SlotViewModel, modifier: Modifier = Modifier) {
                 }
             }
         }
+    }
+
+    if (customOpen) {
+        AlertDialog(
+            onDismissRequest = { customOpen = false },
+            title = { Text("Focus length") },
+            text = {
+                OutlinedTextField(
+                    value = customText,
+                    onValueChange = { value -> customText = value.filter(Char::isDigit).take(3) },
+                    label = { Text("Minutes (5-180)") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        val minutes = customText.toIntOrNull()?.coerceIn(5, 180)
+                        if (minutes != null) {
+                            vm.setFocusMinutes(minutes)
+                            if (!timer.running) {
+                                FocusTimer.setPhase(context, "focus", minutes, shortMinutes)
+                            }
+                            customOpen = false
+                            customText = ""
+                        }
+                    },
+                    enabled = customText.toIntOrNull()?.let { it in 5..180 } == true,
+                ) { Text("Set") }
+            },
+            dismissButton = {
+                TextButton(onClick = { customOpen = false }) { Text("Cancel") }
+            },
+        )
     }
 }

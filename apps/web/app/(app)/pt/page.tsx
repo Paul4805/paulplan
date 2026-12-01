@@ -18,15 +18,16 @@ import {
   Textarea,
   cn,
 } from '@/components/ui'
-import { RunIcon } from '@/components/icons'
+import { HeartIcon, RunIcon, TargetIcon, ZapIcon } from '@/components/icons'
 import { useAuth } from '@/lib/auth'
 import { createDoc, removeDoc, useCollection, userPath } from '@/lib/db'
 import { parseGarminJson } from '@/lib/garmin'
 import type { ImportedSession } from '@/lib/importers'
 import { parseStravaCsv } from '@/lib/strava'
+import { tagTint } from '@/lib/tag'
 import { pad2, toDate } from '@/lib/time'
 import { useToast } from '@/lib/toast'
-import { PT_TYPES, type PtSession, type PtType } from '@/lib/types'
+import { PT_TYPES, type PtSession, type PtType, type TagColor } from '@/lib/types'
 
 const TYPE_LABEL: Record<PtType, string> = {
   run: 'Run',
@@ -42,7 +43,15 @@ const TYPE_COLOR: Record<PtType, string> = {
   other: 'violet',
 }
 
-function dateInput(date: Date): string {  return `${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())}`
+const TYPE_ICON: Record<PtType, typeof RunIcon> = {
+  run: RunIcon,
+  football: TargetIcon,
+  gym: ZapIcon,
+  other: HeartIcon,
+}
+
+function dateInput(date: Date): string {
+  return `${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())}`
 }
 
 function timeInput(date: Date): string {
@@ -291,29 +300,33 @@ export default function TrainingPage() {
             }
           />
         ) : (
-          <ul className="space-y-2">
+          <ul className="space-y-2.5">
             {sorted.slice(0, visible).map((session) => {
               const started = toDate(session.startedAt)
+              const SessionIcon = TYPE_ICON[session.type]
+              const tone = TYPE_COLOR[session.type]
               return (
-                <li
-                  key={session.id}
-                  className="flex items-center gap-2 rounded-card border border-border bg-surface p-2"
-                >
+                <li key={session.id}>
                   <button
                     type="button"
                     onClick={() => setDetail(session)}
-                    className="flex min-w-0 flex-1 items-center gap-3 rounded-chip p-1 text-left transition-colors hover:bg-surface-elevated"
+                    className="flex w-full min-w-0 items-center gap-3.5 rounded-card border border-border bg-surface p-3 text-left transition-colors hover:border-border-strong hover:bg-surface-elevated sm:p-3.5"
                   >
                     <span
                       aria-hidden
-                      className="h-8 w-1 shrink-0 rounded-pill"
-                      style={{ backgroundColor: `var(--tag-${TYPE_COLOR[session.type]})` }}
-                    />
+                      className="flex size-10 shrink-0 items-center justify-center rounded-chip border"
+                      style={{
+                        ...tagTint(tone as TagColor),
+                        color: `var(--tag-${tone})`,
+                      }}
+                    >
+                      <SessionIcon size={20} />
+                    </span>
                     <div className="min-w-0 flex-1">
-                      <p className="truncate text-sm font-medium text-ink">
+                      <p className="truncate text-base font-semibold text-ink">
                         {session.title ?? TYPE_LABEL[session.type]}
                       </p>
-                      <p className="text-xs text-ink-muted">
+                      <p className="mt-0.5 text-sm text-ink-muted">
                         {started ? started.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' }) : '—'}
                         {started ? ` · ${timeInput(started)}` : ''}
                         {session.source === 'strava-csv'
@@ -324,12 +337,16 @@ export default function TrainingPage() {
                       </p>
                     </div>
                     <div className="text-right">
-                      <p className="text-sm tabular-nums text-ink">{durationLabel(session.durationMinutes)}</p>
+                      <p className="text-base font-medium tabular-nums text-ink">
+                        {durationLabel(session.durationMinutes)}
+                      </p>
                       {session.distanceKm ? (
-                        <p className="text-xs tabular-nums text-ink-muted">
+                        <p className="text-sm tabular-nums text-ink-muted">
                           {Math.round(session.distanceKm * 10) / 10} km
                         </p>
-                      ) : null}
+                      ) : (
+                        <p className="text-sm text-ink-muted">{TYPE_LABEL[session.type]}</p>
+                      )}
                     </div>
                   </button>
                 </li>

@@ -227,6 +227,10 @@ class SlotViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setTheme(theme: String) = write { it.updateTheme(theme) }
 
+    fun setFocusMinutes(minutes: Int) = write {
+        it.updatePomodoro(minutes.coerceIn(5, 180), profile.value.shortMinutes)
+    }
+
     fun archiveTerm() = write { it.archiveTerm() }
 
     fun restoreArchived() = write { it.restoreArchived() }

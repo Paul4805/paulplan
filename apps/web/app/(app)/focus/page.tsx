@@ -9,13 +9,15 @@ import {
   Card,
   ErrorNote,
   Field,
+  Input,
   PageHeader,
   Select,
   Skeleton,
+  cn,
 } from '@/components/ui'
 import { TimerIcon } from '@/components/icons'
 import { useAuth } from '@/lib/auth'
-import { createDoc, useCollection, useDoc, userPath } from '@/lib/db'
+import { createDoc, useCollection, useDoc, userPath, writeDoc } from '@/lib/db'
 import { tagDot } from '@/lib/tag'
 import { DAY_LABELS, dayOfWeek, durationLabel, isSameDay, toDate } from '@/lib/time'
 import { useToast } from '@/lib/toast'
@@ -86,6 +88,7 @@ export default function FocusPage() {
   })
   const [hydrated, setHydrated] = useState(false)
   const [recovered, setRecovered] = useState<TimerState | null>(null)
+  const [customLength, setCustomLength] = useState('')
   const finishedFor = useRef<number | null>(null)
 
   useEffect(() => {
@@ -105,6 +108,29 @@ export default function FocusPage() {
       // Storage blocked: the timer still works for this session.
     }
   }, [timer, hydrated])
+
+  const applyFocusLength = useCallback(
+    async (minutes: number) => {
+      if (!user || !Number.isFinite(minutes)) return
+      const value = Math.min(180, Math.max(5, Math.round(minutes)))
+      try {
+        await writeDoc(userPath(user.uid, 'meta/profile'), {
+          pomodoro: { focus: value, short: shortMinutes, long: longMinutes },
+        })
+        setTimer((current) =>
+          current.phase === 'focus' && !current.running
+            ? { ...current, remainingSec: value * 60, endsAt: null }
+            : current,
+        )
+        setCustomLength('')
+        toast({ title: `Focus length set to ${value} min`, tone: 'success' })
+      } catch (cause) {
+        console.error(cause)
+        toast({ title: 'Could not save the focus length', tone: 'danger' })
+      }
+    },
+    [user, shortMinutes, longMinutes, toast],
+  )
 
   useEffect(() => {
     if (!timer.running) return
@@ -313,6 +339,62 @@ export default function FocusPage() {
                 {label}
               </button>
             ))}
+          </div>
+
+          <div className="w-full max-w-sm">
+            <div className="flex items-baseline justify-between">
+              <p className="text-sm font-medium text-ink">Focus length</p>
+              <p className="text-sm tabular-nums text-ink-muted">{focusMinutes} min</p>
+            </div>
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              {[15, 25, 45, 60].map((minutes) => (
+                <button
+                  key={minutes}
+                  type="button"
+                  onClick={() => void applyFocusLength(minutes)}
+                  aria-pressed={focusMinutes === minutes}
+                  className={cn(
+                    'rounded-pill px-3 py-1.5 text-sm font-medium transition-colors',
+                    focusMinutes === minutes
+                      ? 'bg-accent-subtle text-accent-text'
+                      : 'border border-border text-ink-muted hover:text-ink',
+                  )}
+                >
+                  {minutes}m
+                </button>
+              ))}
+              <div className="flex items-center gap-1.5">
+                <Input
+                  type="number"
+                  min={5}
+                  max={180}
+                  inputMode="numeric"
+                  value={customLength}
+                  onChange={(event) => setCustomLength(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter') {
+                      event.preventDefault()
+                      void applyFocusLength(Number(customLength))
+                    }
+                  }}
+                  placeholder="Custom"
+                  aria-label="Custom focus length in minutes"
+                  className="h-8 w-24 text-sm"
+                />
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  onClick={() => void applyFocusLength(Number(customLength))}
+                  disabled={
+                    customLength.trim() === '' ||
+                    !Number.isFinite(Number(customLength)) ||
+                    Number(customLength) < 5
+                  }
+                >
+                  Set
+                </Button>
+              </div>
+            </div>
           </div>
 
           <div className="relative flex size-64 items-center justify-center">

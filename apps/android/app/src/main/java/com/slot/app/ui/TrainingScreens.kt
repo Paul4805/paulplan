@@ -1,6 +1,7 @@
 package com.slot.app.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -12,6 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DateRange
@@ -114,20 +116,24 @@ fun TrainingScreen(vm: SlotViewModel, modifier: Modifier = Modifier) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable { detail = session },
+                        .clip(RoundedCornerShape(Tokens.Radius.card))
+                        .background(MaterialTheme.colorScheme.surface)
+                        .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(Tokens.Radius.card))
+                        .clickable { detail = session }
+                        .padding(Tokens.Space.s3),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(Tokens.Space.s3),
                 ) {
                     Box(
                         Modifier
-                            .size(8.dp)
+                            .size(10.dp)
                             .clip(CircleShape)
                             .background(tagColor(typeColorName(session.type))),
                     )
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = session.title ?: typeLabel(session.type),
-                            style = MaterialTheme.typography.bodyMedium,
+                            style = MaterialTheme.typography.bodyLarge,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -146,7 +152,7 @@ fun TrainingScreen(vm: SlotViewModel, modifier: Modifier = Modifier) {
                     Column(horizontalAlignment = Alignment.End) {
                         Text(
                             text = "${session.durationMinutes} min",
-                            style = MaterialTheme.typography.bodyMedium,
+                            style = MaterialTheme.typography.titleMedium,
                         )
                         session.distanceKm?.let {
                             Text(
