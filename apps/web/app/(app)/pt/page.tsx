@@ -7,7 +7,6 @@ import { SessionDetail } from '@/components/session-detail'
 import { ActionMenu } from '@/components/action-menu'
 import {
   Button,
-  Card,
   Dialog,
   EmptyState,
   ErrorNote,
@@ -16,30 +15,16 @@ import {
   PageHeader,
   Select,
   Skeleton,
-  Stat,
   Textarea,
   cn,
 } from '@/components/ui'
-import {
-  ClockIcon,
-  FlameIcon,
-  HeartIcon,
-  LayersIcon,
-  MountainIcon,
-  RouteIcon,
-  RunIcon,
-  TargetIcon,
-  TimerIcon,
-  TrophyIcon,
-  ZapIcon,
-} from '@/components/icons'
+import { RunIcon } from '@/components/icons'
 import { useAuth } from '@/lib/auth'
 import { createDoc, removeDoc, useCollection, userPath } from '@/lib/db'
 import { parseGarminJson } from '@/lib/garmin'
 import type { ImportedSession } from '@/lib/importers'
 import { parseStravaCsv } from '@/lib/strava'
-import { dateKey } from '@/lib/stats'
-import { addDays, pad2, startOfDay, startOfWeek, toDate } from '@/lib/time'
+import { pad2, toDate } from '@/lib/time'
 import { useToast } from '@/lib/toast'
 import { PT_TYPES, type PtSession, type PtType } from '@/lib/types'
 
@@ -55,14 +40,6 @@ const TYPE_COLOR: Record<PtType, string> = {
   football: 'emerald',
   gym: 'amber',
   other: 'violet',
-}
-
-function paceLabel(minutes: number, km: number): string {
-  if (km <= 0) return '—'
-  const seconds = (minutes * 60) / km
-  return `${Math.floor(seconds / 60)}:${Math.round(seconds % 60)
-    .toString()
-    .padStart(2, '0')} /km`
 }
 
 function dateInput(date: Date): string {  return `${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())}`
@@ -134,150 +111,6 @@ export default function TrainingPage() {
         (a, b) => (b.startedAt?.toMillis() ?? 0) - (a.startedAt?.toMillis() ?? 0),
       ),
     [sessions.items],
-  )
-
-  const weekStart = useMemo(() => startOfWeek(new Date()), [])
-  const thisWeek = sorted.filter((session) => {
-    const started = toDate(session.startedAt)
-    return started !== null && started >= weekStart
-  })
-
-  const weekMinutes = thisWeek.reduce((total, session) => total + session.durationMinutes, 0)
-  const weekKm = thisWeek.reduce((total, session) => total + (session.distanceKm ?? 0), 0)
-  const allMinutes = sessions.items.reduce((total, session) => total + session.durationMinutes, 0)
-  const longestRunKm = sessions.items.reduce((best, session) => Math.max(best, session.distanceKm ?? 0), 0)
-  const totalElevation = sessions.items.reduce((total, session) => total + (session.elevationGain ?? 0), 0)
-  const totalCalories = sessions.items.reduce((total, session) => total + (session.calories ?? 0), 0)
-  const weekRunDistance = thisWeek
-    .filter((session) => session.type === 'run')
-    .reduce((total, session) => total + (session.distanceKm ?? 0), 0)
-  const weekRunMinutes = thisWeek
-    .filter((session) => session.type === 'run')
-    .reduce((total, session) => total + session.durationMinutes, 0)
-  const avgPace = paceLabel(weekRunMinutes, weekRunDistance)
-  const runSessions = sessions.items.filter((session) => session.type === 'run')
-  const allRunKm = runSessions.reduce((total, session) => total + (session.distanceKm ?? 0), 0)
-  const allRunMinutes = runSessions.reduce((total, session) => total + session.durationMinutes, 0)
-  const avgPaceAll = paceLabel(allRunMinutes, allRunKm)
-  const fastestPace = (() => {
-    let best = Number.POSITIVE_INFINITY
-    for (const session of runSessions) {
-      const km = session.distanceKm ?? 0
-      if (km > 0) best = Math.min(best, session.durationMinutes / km)
-    }
-    return Number.isFinite(best) ? paceLabel(best, 1) : '—'
-  })()
-  const avgSessionMinutes = sessions.items.length
-    ? Math.round(allMinutes / sessions.items.length)
-    : 0
-  const longestSessionMinutes = sessions.items.reduce(
-    (best, session) => Math.max(best, session.durationMinutes),
-    0,
-  )
-  const activeDays = new Set(
-    sessions.items
-      .map((session) => {
-        const started = toDate(session.startedAt)
-        return started ? dateKey(started) : null
-      })
-      .filter((key): key is string => key !== null),
-  ).size
-  const weekElevation = thisWeek.reduce((total, session) => total + (session.elevationGain ?? 0), 0)
-  const weekCalories = thisWeek.reduce((total, session) => total + (session.calories ?? 0), 0)
-  const hrValues = sessions.items
-    .map((session) => session.avgHr)
-    .filter((value): value is number => value !== null && value !== undefined && value > 0)
-  const avgHr = hrValues.length
-    ? Math.round(hrValues.reduce((total, value) => total + value, 0) / hrValues.length)
-    : null
-  const maxHr = sessions.items.reduce(
-    (best, session) => Math.max(best, session.maxHr ?? 0),
-    0,
-  )
-  const last30 = sessions.items.filter((session) => {
-    const started = toDate(session.startedAt)
-    return started !== null && started >= addDays(startOfDay(new Date()), -30)
-  })
-  const last30Minutes = last30.reduce((total, session) => total + session.durationMinutes, 0)
-  const firstStart = sessions.items.reduce((earliest, session) => {
-    const started = toDate(session.startedAt)
-    return started && (!earliest || started < earliest) ? started : earliest
-  }, null as Date | null)
-  const weeksSpan = firstStart
-    ? Math.max(1, (Date.now() - firstStart.getTime()) / (7 * 24 * 60 * 60 * 1000))
-    : 1
-  const weeklyAverageMinutes = Math.round(allMinutes / weeksSpan)
-  const avgDistancePerRun = runSessions.length ? allRunKm / runSessions.length : 0
-  const typeCounts = sessions.items.reduce<Record<string, number>>((counts, session) => {
-    counts[session.type] = (counts[session.type] ?? 0) + 1
-    return counts
-  }, {})
-  const dayCounts = new Map<number, number>()
-  for (const session of sessions.items) {
-    const started = toDate(session.startedAt)
-    if (!started) continue
-    dayCounts.set(started.getDay(), (dayCounts.get(started.getDay()) ?? 0) + 1)
-  }
-  const mostActiveDay = (() => {
-    let bestDay = 0
-    let bestCount = 0
-    for (const [day, count] of dayCounts) {
-      if (count > bestCount) {
-        bestDay = day
-        bestCount = count
-      }
-    }
-    return sessions.items.length
-      ? new Date(2024, 0, 7 + bestDay).toLocaleDateString(undefined, { weekday: 'long' })
-      : '—'
-  })()
-  const dayKeys = new Set(
-    sessions.items
-      .map((session) => {
-        const started = toDate(session.startedAt)
-        return started ? dateKey(started) : null
-      })
-      .filter((key): key is string => key !== null),
-  )
-  const todayKey = dateKey(new Date())
-  const yesterdayKey = dateKey(addDays(startOfDay(new Date()), -1))
-  let streak = 0
-  if (dayKeys.has(todayKey) || dayKeys.has(yesterdayKey)) {
-    let cursor = dayKeys.has(todayKey) ? startOfDay(new Date()) : addDays(startOfDay(new Date()), -1)
-    while (dayKeys.has(dateKey(cursor))) {
-      streak += 1
-      cursor = addDays(cursor, -1)
-    }
-  }
-  const longestStreak = (() => {
-    const sorted = Array.from(dayKeys).sort()
-    let best = 0
-    let run = 0
-    let previous: Date | null = null
-    for (const key of sorted) {
-      const day = new Date(`${key}T00:00:00`)
-      run = previous && dateKey(addDays(previous, 1)) === key ? run + 1 : 1
-      previous = day
-      best = Math.max(best, run)
-    }
-    return best
-  })()
-  const monthStart = new Date(new Date().getFullYear(), new Date().getMonth(), 1)
-  const monthMinutes = sessions.items.reduce((total, session) => {
-    const started = toDate(session.startedAt)
-    return started && started >= monthStart ? total + session.durationMinutes : total
-  }, 0)
-  const daysSinceStart = firstStart
-    ? Math.max(1, Math.round((Date.now() - firstStart.getTime()) / (24 * 60 * 60 * 1000)))
-    : 1
-  const restDays = Math.max(0, daysSinceStart - activeDays)
-  const caloriesPerSession = sessions.items.length ? totalCalories / sessions.items.length : 0
-  const elevationPerSession = sessions.items.length ? totalElevation / sessions.items.length : 0
-  const minutesPerActiveDay = activeDays ? Math.round(allMinutes / activeDays) : 0
-  const runsPerWeek = weeksSpan > 0 ? runSessions.length / weeksSpan : 0
-  const longestSession = sessions.items.reduce(
-    (best, session) => (session.durationMinutes > (best?.durationMinutes ?? 0) ? session : best),
-    null as PtSession | null,
   )
 
   if (!user) return null
@@ -428,221 +261,6 @@ export default function TrainingPage() {
           <ErrorNote error={sessions.error} what="your training" />
         </div>
       ) : null}
-
-      <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Stat
-          label="This week"
-          value={
-            <>
-              {Math.round((weekMinutes / 60) * 10) / 10}
-              <span className="ml-1 text-base font-medium text-ink-muted">h</span>
-            </>
-          }
-          hint={`${thisWeek.length} sessions · ${Math.round(weekKm * 10) / 10} km`}
-          icon={<TimerIcon size={16} />}
-        />
-        <Stat
-          label="All time"
-          value={
-            <>
-              {Math.round((allMinutes / 60) * 10) / 10}
-              <span className="ml-1 text-base font-medium text-ink-muted">h</span>
-            </>
-          }
-          hint={`${sessions.items.length} sessions`}
-          icon={<ClockIcon size={16} />}
-        />
-        <Stat
-          label="Longest run"
-          value={
-            <>
-              {Math.round(longestRunKm * 10) / 10}
-              <span className="ml-1 text-base font-medium text-ink-muted">km</span>
-            </>
-          }
-          hint="personal best"
-          icon={<TrophyIcon size={16} />}
-        />
-        <Stat
-          label="Average pace"
-          value={avgPace}
-          hint="runs this week"
-          icon={<RouteIcon size={16} />}
-        />
-      </section>
-
-      <section className="mt-3 grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Stat
-          label="Total sessions"
-          value={sessions.items.length}
-          hint={`${runSessions.length} runs`}
-          icon={<LayersIcon size={16} />}
-        />
-        <Stat
-          label="Distance all time"
-          value={
-            <>
-              {Math.round(allRunKm * 10) / 10}
-              <span className="ml-1 text-base font-medium text-ink-muted">km</span>
-            </>
-          }
-          hint={`${Math.round(avgDistancePerRun * 10) / 10} km per run`}
-          icon={<RouteIcon size={16} />}
-        />
-        <Stat
-          label="Elevation all time"
-          value={`${Math.round(totalElevation)} m`}
-          hint={`${Math.round(weekElevation)} m this week`}
-          icon={<MountainIcon size={16} />}
-        />
-        <Stat
-          label="Calories all time"
-          value={`${Math.round(totalCalories)} kcal`}
-          hint={`${Math.round(weekCalories)} kcal this week`}
-          icon={<ZapIcon size={16} />}
-        />
-        <Stat
-          label="Avg session"
-          value={`${avgSessionMinutes} min`}
-          hint={`longest ${longestSessionMinutes} min`}
-          icon={<TimerIcon size={16} />}
-        />
-        <Stat
-          label="Active days"
-          value={activeDays}
-          hint={`${streak} day streak`}
-          icon={<FlameIcon size={16} />}
-        />
-        <Stat
-          label="Avg pace all time"
-          value={avgPaceAll}
-          hint={`fastest ${fastestPace}`}
-          icon={<RunIcon size={16} />}
-        />
-        <Stat
-          label="Sessions per week"
-          value={Math.round((sessions.items.length / weeksSpan) * 10) / 10}
-          hint={`${Math.round((weeklyAverageMinutes / 60) * 10) / 10} h average`}
-          icon={<TargetIcon size={16} />}
-        />
-      </section>
-
-      <section className="mt-3 grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Stat
-          label="Distance this week"
-          value={`${Math.round(weekKm * 10) / 10} km`}
-          hint={`${thisWeek.length} sessions`}
-          icon={<RouteIcon size={16} />}
-        />
-        <Stat
-          label="Disciplines"
-          value={new Set(sessions.items.map((session) => session.type)).size}
-          hint={`${typeCounts.run ?? 0} run · ${typeCounts.football ?? 0} football · ${typeCounts.gym ?? 0} gym`}
-          icon={<LayersIcon size={16} />}
-        />
-        <Stat
-          label="Average heart rate"
-          value={avgHr ? `${avgHr} bpm` : '—'}
-          hint={maxHr > 0 ? `max ${Math.round(maxHr)} bpm` : 'no HR data'}
-          icon={<HeartIcon size={16} />}
-        />
-        <Stat
-          label="Last 30 days"
-          value={
-            <>
-              {Math.round((last30Minutes / 60) * 10) / 10}
-              <span className="ml-1 text-base font-medium text-ink-muted">h</span>
-            </>
-          }
-          hint={`${last30.length} sessions`}
-          icon={<ClockIcon size={16} />}
-        />
-        <Stat
-          label="Most active day"
-          value={mostActiveDay}
-          hint={sessions.items.length ? 'by session count' : 'log a session'}
-          icon={<FlameIcon size={16} />}
-        />
-        <Stat
-          label="Running distance"
-          value={`${Math.round(allRunKm * 10) / 10} km`}
-          hint={`${Math.round((allRunMinutes / 60) * 10) / 10} h on feet`}
-          icon={<RunIcon size={16} />}
-        />
-        <Stat
-          label="Football"
-          value={typeCounts.football ?? 0}
-          hint="sessions"
-          icon={<TargetIcon size={16} />}
-        />
-        <Stat
-          label="Gym"
-          value={typeCounts.gym ?? 0}
-          hint="sessions"
-          icon={<ZapIcon size={16} />}
-        />
-      </section>
-
-      <section className="mt-3 grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Stat
-          label="This month"
-          value={
-            <>
-              {Math.round((monthMinutes / 60) * 10) / 10}
-              <span className="ml-1 text-base font-medium text-ink-muted">h</span>
-            </>
-          }
-          hint="month to date"
-          icon={<ClockIcon size={16} />}
-        />
-        <Stat
-          label="Longest streak"
-          value={`${longestStreak} d`}
-          hint={`${activeDays} active days`}
-          icon={<FlameIcon size={16} />}
-        />
-        <Stat
-          label="Rest days"
-          value={restDays}
-          hint={`of ${daysSinceStart} since start`}
-          icon={<TimerIcon size={16} />}
-        />
-        <Stat
-          label="Calories per session"
-          value={`${Math.round(caloriesPerSession)} kcal`}
-          hint={`${Math.round(elevationPerSession)} m climb average`}
-          icon={<ZapIcon size={16} />}
-        />
-        <Stat
-          label="Minutes per active day"
-          value={`${minutesPerActiveDay} min`}
-          hint="average session day"
-          icon={<ClockIcon size={16} />}
-        />
-        <Stat
-          label="Runs per week"
-          value={Math.round(runsPerWeek * 10) / 10}
-          hint={`${runSessions.length} runs total`}
-          icon={<RunIcon size={16} />}
-        />
-        <Stat
-          label="Longest session"
-          value={longestSession ? `${longestSession.durationMinutes} min` : '—'}
-          hint={longestSession ? TYPE_LABEL[longestSession.type] : 'no sessions'}
-          icon={<TrophyIcon size={16} />}
-        />
-        <Stat
-          label="Total hours"
-          value={
-            <>
-              {Math.round((allMinutes / 60) * 10) / 10}
-              <span className="ml-1 text-base font-medium text-ink-muted">h</span>
-            </>
-          }
-          hint={`${Math.round((allMinutes / 60 / 24) * 10) / 10} full days`}
-          icon={<LayersIcon size={16} />}
-        />
-      </section>
 
       <section className="mt-8" aria-labelledby="sessions">
         <div className="mb-3 flex items-center justify-between">

@@ -347,7 +347,7 @@ fun TimetableScreen(vm: SlotViewModel, modifier: Modifier = Modifier) {
     val profile by vm.profile.collectAsStateWithLifecycle()
     val subjectById = subjects.associateBy { it.id }
 
-    var view by rememberSaveable { mutableStateOf("day") }
+    var view by rememberSaveable { mutableStateOf("month") }
     var monthAnchor by remember { mutableStateOf(YearMonth.now()) }
     var selectedDateString by rememberSaveable { mutableStateOf(LocalDate.now().toString()) }
     var classOpen by remember { mutableStateOf(false) }

@@ -24,6 +24,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.List
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Star
@@ -31,6 +32,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -48,6 +50,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.slot.app.core.design.Tokens
 import com.slot.app.data.DailyHealth
@@ -83,6 +86,7 @@ fun StatsScreen(vm: SlotViewModel, modifier: Modifier = Modifier) {
 
     var range by rememberSaveable { mutableStateOf("week") }
     var section by rememberSaveable { mutableStateOf("academics") }
+    var showMore by rememberSaveable { mutableStateOf(false) }
 
     val zone = ZoneId.systemDefault()
     val today = LocalDate.now()
@@ -127,6 +131,78 @@ fun StatsScreen(vm: SlotViewModel, modifier: Modifier = Modifier) {
         "—"
     }
     val avgSessionMinutes = if (ptRangeCount > 0) ptRange / ptRangeCount else 0
+
+    val runItems = pt.filter { it.type == "run" }
+    val allRunKm = runItems.sumOf { it.distanceKm ?: 0.0 }
+    val allRunMinutes = runItems.sumOf { it.durationMinutes }
+    val avgPaceAll = paceLabel(allRunMinutes, allRunKm)
+    val fastestPaceAll = runItems
+        .mapNotNull { session ->
+            val km = session.distanceKm ?: 0.0
+            if (km > 0) session.durationMinutes / km else null
+        }
+        .minOrNull()
+        ?.let { paceFromPerKm(it) }
+        ?: "—"
+    val avgSessionAll = if (pt.isNotEmpty()) ptAll / pt.size else 0
+    val longestSessionAll = pt.maxOfOrNull { it.durationMinutes } ?: 0
+    val totalElevationAll = pt.sumOf { it.elevationGain ?: 0.0 }
+    val totalCaloriesAll = pt.sumOf { it.calories ?: 0.0 }
+    val trainingDatesAll = pt.mapNotNull { dayOf(it.startedAt) }
+    val activeDayCount = trainingDatesAll.toSet().size
+    val longestTrainingStreak = run {
+        val sorted = trainingDatesAll.distinct().sorted()
+        var best = 0
+        var run = 0
+        var previous: LocalDate? = null
+        for (day in sorted) {
+            run = if (previous != null && previous.plusDays(1) == day) run + 1 else 1
+            previous = day
+            if (run > best) best = run
+        }
+        best
+    }
+    val trainingStart = pt.mapNotNull { it.startedAt?.toInstant() }.minOrNull()
+    val trainingWeeks = trainingStart?.let {
+        maxOf(1.0, (Instant.now().toEpochMilli() - it.toEpochMilli()) / (7.0 * 24 * 60 * 60 * 1000))
+    } ?: 1.0
+    val sessionsPerWeek = pt.size / trainingWeeks
+    val monthStartInstant = today.withDayOfMonth(1).atStartOfDay(zone).toInstant()
+    val monthMinutes = pt
+        .filter { (it.startedAt?.toInstant() ?: Instant.EPOCH) >= monthStartInstant }
+        .sumOf { it.durationMinutes }
+    val last30Start = today.minusDays(30).atStartOfDay(zone).toInstant()
+    val last30Items = pt.filter { (it.startedAt?.toInstant() ?: Instant.EPOCH) >= last30Start }
+    val last30Minutes = last30Items.sumOf { it.durationMinutes }
+    val avgHrAll = pt.mapNotNull { it.avgHr }.takeIf { it.isNotEmpty() }?.average()
+    val maxHrAll = pt.maxOfOrNull { it.maxHr ?: 0.0 } ?: 0.0
+    val restDays = trainingStart?.let {
+        val days = ((Instant.now().toEpochMilli() - it.toEpochMilli()) / (24 * 60 * 60 * 1000)).toInt()
+        maxOf(0, days - activeDayCount)
+    } ?: 0
+
+    val weeklyLoad = run {
+        val thisMonday = today.with(DayOfWeek.MONDAY)
+        (11 downTo 0).map { offset ->
+            val start = thisMonday.minusWeeks(offset.toLong())
+            val next = start.plusWeeks(1)
+            val items = pt.filter { session ->
+                val date = dayOf(session.startedAt) ?: return@filter false
+                !date.isBefore(start) && date.isBefore(next)
+            }
+            WeeklyPoint(
+                start = start,
+                minutes = items.sumOf { it.durationMinutes },
+                km = items.sumOf { it.distanceKm ?: 0.0 },
+            )
+        }
+    }
+
+    val pacePoints = pt
+        .filter { it.type == "run" && (it.distanceKm ?: 0.0) > 0 }
+        .sortedBy { it.startedAt?.time ?: 0L }
+        .takeLast(12)
+        .map { (it.durationMinutes * 60.0) / (it.distanceKm as Double) }
 
     val doneAll = taskStats
     val doneRange = allTasks.count { it.status == "done" && inRange(it.completedAt) }
@@ -399,6 +475,130 @@ fun StatsScreen(vm: SlotViewModel, modifier: Modifier = Modifier) {
                 values = ptByDay,
                 color = TRAINING_GREEN,
             )
+
+            TextButton(
+                onClick = { showMore = !showMore },
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(if (showMore) "Show less" else "Show more stats")
+            }
+
+            if (showMore) {
+                WeeklyLoadCard(weeklyLoad)
+
+                PaceTrendCard(pacePoints)
+
+                Row(horizontalArrangement = Arrangement.spacedBy(Tokens.Space.s3)) {
+                    StatCard(
+                        label = "Total sessions",
+                        value = pt.size.toString(),
+                        hint = "${runItems.size} runs",
+                        modifier = Modifier.weight(1f),
+                    )
+                    StatCard(
+                        label = "Distance all time",
+                        value = "%.1f km".format(allRunKm),
+                        hint = "%.1f km per run".format(if (runItems.isNotEmpty()) allRunKm / runItems.size else 0.0),
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+
+                Row(horizontalArrangement = Arrangement.spacedBy(Tokens.Space.s3)) {
+                    StatCard(
+                        label = "Elevation all time",
+                        value = "${Math.round(totalElevationAll)} m",
+                        hint = "climbing",
+                        modifier = Modifier.weight(1f),
+                    )
+                    StatCard(
+                        label = "Calories all time",
+                        value = "${Math.round(totalCaloriesAll)} kcal",
+                        hint = "burned",
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+
+                Row(horizontalArrangement = Arrangement.spacedBy(Tokens.Space.s3)) {
+                    StatCard(
+                        label = "Avg session",
+                        value = "$avgSessionAll min",
+                        hint = "longest $longestSessionAll min",
+                        modifier = Modifier.weight(1f),
+                    )
+                    StatCard(
+                        label = "Active days",
+                        value = activeDayCount.toString(),
+                        hint = "$longestTrainingStreak day best streak",
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+
+                Row(horizontalArrangement = Arrangement.spacedBy(Tokens.Space.s3)) {
+                    StatCard(
+                        label = "Avg pace all time",
+                        value = avgPaceAll,
+                        hint = "fastest $fastestPaceAll",
+                        modifier = Modifier.weight(1f),
+                    )
+                    StatCard(
+                        label = "Sessions per week",
+                        value = "%.1f".format(sessionsPerWeek),
+                        hint = "%.1f h average".format(ptAll / trainingWeeks / 60.0),
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+
+                Row(horizontalArrangement = Arrangement.spacedBy(Tokens.Space.s3)) {
+                    StatCard(
+                        label = "This month",
+                        value = hours(monthMinutes),
+                        hint = "month to date",
+                        modifier = Modifier.weight(1f),
+                    )
+                    StatCard(
+                        label = "Last 30 days",
+                        value = hours(last30Minutes),
+                        hint = "${last30Items.size} sessions",
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+
+                Row(horizontalArrangement = Arrangement.spacedBy(Tokens.Space.s3)) {
+                    StatCard(
+                        label = "Average HR",
+                        value = avgHrAll?.let { "${Math.round(it)} bpm" } ?: "—",
+                        hint = if (maxHrAll > 0) "max ${Math.round(maxHrAll)} bpm" else "no HR data",
+                        modifier = Modifier.weight(1f),
+                    )
+                    StatCard(
+                        label = "Rest days",
+                        value = restDays.toString(),
+                        hint = "since your first session",
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+
+                Row(horizontalArrangement = Arrangement.spacedBy(Tokens.Space.s3)) {
+                    StatCard(
+                        label = "Runs",
+                        value = runItems.size.toString(),
+                        hint = "%.1f h on feet".format(allRunMinutes / 60.0),
+                        modifier = Modifier.weight(1f),
+                    )
+                    StatCard(
+                        label = "Football",
+                        value = pt.count { it.type == "football" }.toString(),
+                        hint = "sessions",
+                        modifier = Modifier.weight(1f),
+                    )
+                    StatCard(
+                        label = "Gym",
+                        value = pt.count { it.type == "gym" }.toString(),
+                        hint = "sessions",
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
 
             if (recentHealth.isNotEmpty()) {
                 Row(horizontalArrangement = Arrangement.spacedBy(Tokens.Space.s3)) {
@@ -747,75 +947,388 @@ private fun BreakdownCard(
     }
 }
 
+private data class WeeklyPoint(val start: LocalDate, val minutes: Int, val km: Double)
+
+private fun paceFromSeconds(seconds: Double): String =
+    "%d:%02d /km".format((seconds / 60).toInt(), (seconds % 60).toInt())
+
+@Composable
+private fun WeeklyLoadCard(weeks: List<WeeklyPoint>) {
+    val maxMinutes = (weeks.maxOfOrNull { it.minutes } ?: 0).coerceAtLeast(1)
+    val maxKm = (weeks.maxOfOrNull { it.km } ?: 0.0).coerceAtLeast(1.0)
+
+    Card(
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+        shape = MaterialTheme.shapes.medium,
+    ) {
+        Column(
+            modifier = Modifier.padding(Tokens.Space.s4),
+            verticalArrangement = Arrangement.spacedBy(Tokens.Space.s3),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("Weekly load", style = MaterialTheme.typography.titleSmall)
+                Text(
+                    "last 12 weeks",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth().height(110.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                weeks.forEach { week ->
+                    Row(
+                        modifier = Modifier.weight(1f).fillMaxHeight(),
+                        verticalAlignment = Alignment.Bottom,
+                        horizontalArrangement = Arrangement.spacedBy(1.dp),
+                    ) {
+                        Box(
+                            Modifier
+                                .weight(1f)
+                                .fillMaxHeight((week.minutes.toFloat() / maxMinutes).coerceIn(0.03f, 1f))
+                                .clip(RoundedCornerShape(topStart = 2.dp, topEnd = 2.dp))
+                                .background(MaterialTheme.colorScheme.primary),
+                        )
+                        Box(
+                            Modifier
+                                .weight(1f)
+                                .fillMaxHeight((week.km / maxKm).toFloat().coerceIn(0.03f, 1f))
+                                .clip(RoundedCornerShape(topStart = 2.dp, topEnd = 2.dp))
+                                .background(TRAINING_GREEN),
+                        )
+                    }
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Row(horizontalArrangement = Arrangement.spacedBy(Tokens.Space.s3)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Box(Modifier.size(6.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary))
+                        Text("minutes", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Box(Modifier.size(6.dp).clip(CircleShape).background(TRAINING_GREEN))
+                        Text("km", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+                Text(
+                    "${weeks.firstOrNull()?.start?.format(java.time.format.DateTimeFormatter.ofPattern("d MMM")) ?: ""} – ${weeks.lastOrNull()?.start?.format(java.time.format.DateTimeFormatter.ofPattern("d MMM")) ?: ""}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun PaceTrendCard(points: List<Double>) {
+    Card(
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+        shape = MaterialTheme.shapes.medium,
+    ) {
+        Column(
+            modifier = Modifier.padding(Tokens.Space.s4),
+            verticalArrangement = Arrangement.spacedBy(Tokens.Space.s3),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("Pace trend", style = MaterialTheme.typography.titleSmall)
+                Text(
+                    "last 12 runs",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+
+            if (points.size < 2) {
+                Text(
+                    "Log at least two runs with distance to see a pace trend.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            } else {
+                val min = points.min()
+                val max = points.max()
+                val span = (max - min).coerceAtLeast(1.0)
+                Row(
+                    modifier = Modifier.fillMaxWidth().height(96.dp),
+                    horizontalArrangement = Arrangement.spacedBy(3.dp),
+                    verticalAlignment = Alignment.Bottom,
+                ) {
+                    points.forEach { paceSeconds ->
+                        val fraction = 1f - ((paceSeconds - min) / span).toFloat()
+                        Box(
+                            Modifier
+                                .weight(1f)
+                                .fillMaxHeight(fraction.coerceIn(0.15f, 1f))
+                                .clip(RoundedCornerShape(topStart = 2.dp, topEnd = 2.dp))
+                                .background(MaterialTheme.colorScheme.primary),
+                        )
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(
+                        "fastest ${paceFromSeconds(min)}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Text(
+                        "slowest ${paceFromSeconds(max)}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+    }
+}
 @Composable
 fun SessionDetailDialog(
     session: PtSession,
     onDismiss: () -> Unit,
     onDelete: (() -> Unit)? = null,
 ) {
-    val pace = session.distanceKm?.takeIf { it > 0 }?.let {
-        val seconds = session.durationMinutes * 60.0 / it
+    val distance = session.distanceKm ?: 0.0
+    val pace = if (distance > 0) {
+        val seconds = session.durationMinutes * 60.0 / distance
         "%d:%02d /km".format((seconds / 60).toInt(), (seconds % 60).toInt())
+    } else {
+        null
     }
+    val speed = if (distance > 0 && session.durationMinutes > 0) {
+        distance / session.durationMinutes * 60.0
+    } else {
+        null
+    }
+    val climbPerKm = if (distance > 0) session.elevationGain?.let { it / distance } else null
+    val caloriesPerHour = session.calories?.takeIf { session.durationMinutes > 0 }?.let {
+        it / session.durationMinutes * 60.0
+    }
+    val accent = tagColor(typeColorName(session.type))
+    val icon = when (session.type) {
+        "run" -> Icons.Filled.PlayArrow
+        "football" -> Icons.Filled.Star
+        "gym" -> Icons.Filled.Favorite
+        else -> Icons.Filled.Info
+    }
+    val source = when (session.source) {
+        "garmin-api", "garmin-json" -> "Garmin"
+        "strava-csv" -> "Strava"
+        else -> "Manual"
+    }
+    val details = listOf(
+        "Average HR" to (session.avgHr?.let { "${Math.round(it)} bpm" } ?: "—"),
+        "Max HR" to (session.maxHr?.let { "${Math.round(it)} bpm" } ?: "—"),
+        "Elevation" to (session.elevationGain?.let { "${Math.round(it)} m" } ?: "—"),
+        "Calories" to (session.calories?.let { "${Math.round(it)} kcal" } ?: "—"),
+        "Avg speed" to (speed?.let { "%.1f km/h".format(it) } ?: "—"),
+        "Climb per km" to (climbPerKm?.let { "${Math.round(it)} m/km" } ?: "—"),
+        "Calories / hour" to (caloriesPerHour?.let { "${Math.round(it)} kcal" } ?: "—"),
+        "Logged" to source,
+    )
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(session.title ?: typeLabel(session.type)) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(Tokens.Space.s2)) {
-                session.startedAt?.let {
+    Dialog(onDismissRequest = onDismiss) {
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(Tokens.Radius.sheet),
+            color = MaterialTheme.colorScheme.surface,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+        ) {
+            Column(
+                modifier = Modifier
+                    .padding(Tokens.Space.s5)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(Tokens.Space.s3),
+            ) {
+                Row(
+                    verticalAlignment = Alignment.Top,
+                    horizontalArrangement = Arrangement.spacedBy(Tokens.Space.s3),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(48.dp)
+                            .clip(RoundedCornerShape(Tokens.Radius.card))
+                            .background(accent.copy(alpha = 0.14f)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(icon, contentDescription = null, tint = accent, modifier = Modifier.size(26.dp))
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            session.title ?: typeLabel(session.type),
+                            style = MaterialTheme.typography.titleMedium,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        session.startedAt?.let {
+                            Text(
+                                dateLabel(it),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(Tokens.Space.s2)) {
+                            Text(
+                                typeLabel(session.type),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = accent,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(Tokens.Radius.pill))
+                                    .background(accent.copy(alpha = 0.12f))
+                                    .padding(horizontal = Tokens.Space.s2, vertical = 2.dp),
+                            )
+                            Text(
+                                source,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(Tokens.Radius.pill))
+                                    .background(MaterialTheme.colorScheme.surfaceVariant)
+                                    .padding(horizontal = Tokens.Space.s2, vertical = 2.dp),
+                            )
+                        }
+                    }
+                }
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(Tokens.Radius.card))
+                        .background(accent.copy(alpha = 0.10f))
+                        .padding(Tokens.Space.s2),
+                    horizontalArrangement = Arrangement.spacedBy(Tokens.Space.s2),
+                ) {
+                    HeroStat("Distance", if (distance > 0) "%.2f km".format(distance) else "—", Modifier.weight(1f))
+                    HeroStat("Time", "${session.durationMinutes} min", Modifier.weight(1f))
+                    HeroStat(
+                        if (session.type == "run") "Pace" else "Speed",
+                        pace ?: speed?.let { "%.1f km/h".format(it) } ?: "—",
+                        Modifier.weight(1f),
+                    )
+                }
+
+                Text(
+                    "DETAILS",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    letterSpacing = 1.2.sp,
+                )
+
+                details.chunked(2).forEach { row ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(Tokens.Space.s2)) {
+                        row.forEach { (label, value) ->
+                            MiniDetail(label, value, Modifier.weight(1f))
+                        }
+                        if (row.size == 1) Spacer(Modifier.weight(1f))
+                    }
+                }
+
+                session.notes?.takeIf { it.isNotBlank() }?.let { note ->
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(Tokens.Radius.chip))
+                            .background(MaterialTheme.colorScheme.surfaceVariant)
+                            .padding(Tokens.Space.s3),
+                    ) {
+                        Text(
+                            "NOTES",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Text(note, style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+
+                if (session.source == "garmin-api") {
                     Text(
-                        dateLabel(it),
+                        "Heart rate, elevation and calories come from Garmin. Splits and the map are on the watch.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                DetailRow("Duration", "${session.durationMinutes} min")
-                DetailRow("Distance", session.distanceKm?.let { "%.2f km".format(it) } ?: "—")
-                DetailRow("Pace", pace ?: "—")
-                DetailRow("Average HR", session.avgHr?.let { "${Math.round(it)} bpm" } ?: "—")
-                DetailRow("Max HR", session.maxHr?.let { "${Math.round(it)} bpm" } ?: "—")
-                DetailRow("Elevation", session.elevationGain?.let { "${Math.round(it)} m" } ?: "—")
-                DetailRow("Calories", session.calories?.let { "${Math.round(it)} kcal" } ?: "—")
-                DetailRow(
-                    "Source",
-                    when (session.source) {
-                        "garmin-api", "garmin-json" -> "Garmin"
-                        "strava-csv" -> "Strava"
-                        else -> "Manual"
-                    },
-                )
-                session.notes?.takeIf { it.isNotBlank() }?.let {
-                    Text(it, style = MaterialTheme.typography.bodySmall)
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    onDelete?.let { delete ->
+                        TextButton(
+                            onClick = {
+                                delete()
+                                onDismiss()
+                            },
+                        ) { Text("Delete", color = MaterialTheme.colorScheme.error) }
+                    }
+                    Spacer(Modifier.weight(1f))
+                    TextButton(onClick = onDismiss) { Text("Close") }
                 }
             }
-        },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Close") } },
-        dismissButton = onDelete?.let {
-            {
-                TextButton(
-                    onClick = {
-                        it()
-                        onDismiss()
-                    },
-                ) { Text("Delete", color = MaterialTheme.colorScheme.error) }
-            }
-        },
-    )
+        }
+    }
 }
 
 @Composable
-private fun DetailRow(label: String, value: String) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
+private fun HeroStat(label: String, value: String, modifier: Modifier = Modifier) {
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(Tokens.Radius.chip))
+            .background(MaterialTheme.colorScheme.surface)
+            .padding(horizontal = Tokens.Space.s2, vertical = Tokens.Space.s3),
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text(
-            label,
-            style = MaterialTheme.typography.bodySmall,
+            label.uppercase(),
+            style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
         )
-        Text(value, style = MaterialTheme.typography.bodyMedium)
+        Text(
+            value,
+            style = MaterialTheme.typography.titleMedium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
+private fun MiniDetail(label: String, value: String, modifier: Modifier = Modifier) {
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(Tokens.Radius.chip))
+            .background(MaterialTheme.colorScheme.surfaceVariant)
+            .padding(horizontal = Tokens.Space.s3, vertical = Tokens.Space.s2),
+    ) {
+        Text(
+            label.uppercase(),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+        )
+        Text(
+            value,
+            style = MaterialTheme.typography.bodyMedium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }

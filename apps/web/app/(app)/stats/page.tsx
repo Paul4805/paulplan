@@ -3,6 +3,7 @@
 import { useMemo, useState } from 'react'
 
 import {
+  Button,
   Card,
   EmptyState,
   ErrorNote,
@@ -15,6 +16,7 @@ import {
 } from '@/components/ui'
 import {
   ChartIcon,
+  ChevronDownIcon,
   ClockIcon,
   FlameIcon,
   HeartIcon,
@@ -220,10 +222,134 @@ function HeatmapSummary({
   )
 }
 
+function WeeklyLoadChart({
+  weeks,
+}: {
+  weeks: Array<{ start: Date; minutes: number; km: number; sessions: number }>
+}) {
+  const maxMinutes = Math.max(1, ...weeks.map((week) => week.minutes))
+  const maxKm = Math.max(1, ...weeks.map((week) => week.km))
+  const first = weeks[0]?.start
+  const last = weeks[weeks.length - 1]?.start
+
+  return (
+    <div>
+      <div className="flex h-32 items-end gap-1.5">
+        {weeks.map((week) => {
+          const minuteHeight = week.minutes > 0 ? Math.max(6, Math.round((week.minutes / maxMinutes) * 100)) : 3
+          const kmHeight = week.km > 0 ? Math.max(6, Math.round((week.km / maxKm) * 100)) : 3
+          return (
+            <div
+              key={week.start.toISOString()}
+              className="flex h-full flex-1 items-end justify-center gap-0.5"
+              title={`${week.minutes} min · ${Math.round(week.km * 10) / 10} km · ${week.sessions} sessions`}
+            >
+              <div
+                aria-hidden
+                className="w-1/2 rounded-t-[3px]"
+                style={{
+                  height: `${minuteHeight}%`,
+                  backgroundColor: 'var(--color-accent-solid)',
+                  opacity: week.minutes > 0 ? 0.85 : 0.35,
+                }}
+              />
+              <div
+                aria-hidden
+                className="w-1/2 rounded-t-[3px]"
+                style={{
+                  height: `${kmHeight}%`,
+                  backgroundColor: 'var(--tag-emerald)',
+                  opacity: week.km > 0 ? 0.75 : 0.35,
+                }}
+              />
+            </div>
+          )
+        })}
+      </div>
+      <div className="mt-2 flex items-center justify-between text-[10px] tabular-nums text-ink-muted">
+        <span className="flex items-center gap-3">
+          <span className="flex items-center gap-1">
+            <span aria-hidden className="size-1.5 rounded-pill bg-accent-solid" /> minutes
+          </span>
+          <span className="flex items-center gap-1">
+            <span aria-hidden className="size-1.5 rounded-pill" style={{ backgroundColor: 'var(--tag-emerald)' }} /> km
+          </span>
+        </span>
+        <span>
+          {first ? first.toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) : ''} –{' '}
+          {last ? last.toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) : ''}
+        </span>
+      </div>
+    </div>
+  )
+}
+
+function paceText(seconds: number): string {
+  return `${Math.floor(seconds / 60)}:${Math.round(seconds % 60)
+    .toString()
+    .padStart(2, '0')}`
+}
+
+function PaceTrendChart({
+  points,
+}: {
+  points: Array<{ date: Date; secondsPerKm: number }>
+}) {
+  if (points.length < 2) {
+    return (
+      <p className="py-8 text-center text-sm text-ink-muted">
+        Log at least two runs with distance to see a pace trend.
+      </p>
+    )
+  }
+
+  const width = 320
+  const height = 120
+  const pad = 10
+  const paces = points.map((point) => point.secondsPerKm)
+  const min = Math.min(...paces)
+  const max = Math.max(...paces)
+  const span = Math.max(1, max - min)
+  const x = (index: number) => pad + (index * (width - 2 * pad)) / (points.length - 1)
+  const y = (value: number) => pad + ((value - min) / span) * (height - 2 * pad)
+  const path = points
+    .map((point, index) => `${index === 0 ? 'M' : 'L'}${x(index).toFixed(1)},${y(point.secondsPerKm).toFixed(1)}`)
+    .join(' ')
+
+  return (
+    <div>
+      <svg viewBox={`0 0 ${width} ${height}`} className="w-full" role="img" aria-label="Pace trend">
+        <path
+          d={path}
+          fill="none"
+          stroke="var(--color-accent-solid)"
+          strokeWidth="2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+        {points.map((point, index) => (
+          <circle
+            key={`${point.date.toISOString()}-${index}`}
+            cx={x(index)}
+            cy={y(point.secondsPerKm)}
+            r="2.6"
+            fill="var(--color-accent-solid)"
+          />
+        ))}
+      </svg>
+      <div className="flex justify-between text-[10px] tabular-nums text-ink-muted">
+        <span>fastest {paceText(min)} /km</span>
+        <span>slowest {paceText(max)} /km</span>
+      </div>
+    </div>
+  )
+}
+
 export default function StatsPage() {
   const { user } = useAuth()
   const [range, setRange] = useState<StatsRange>('week')
   const [section, setSection] = useState<'academics' | 'training'>('academics')
+  const [showMore, setShowMore] = useState(false)
 
   const study = useCollection<StudySession>(user ? userPath(user.uid, 'studySessions') : null)
   const tasks = useCollection<Task>(user ? userPath(user.uid, 'tasks') : null)
@@ -388,6 +514,120 @@ export default function StatsPage() {
 
   const subjectMax = Math.max(1, ...bySubject.map((row) => row.minutes))
   const typeMax = Math.max(1, ...byType.map((row) => row.minutes))
+
+  const runSessions = pt.items.filter((session) => session.type === 'run')
+  const allRunKm = runSessions.reduce((total, session) => total + (session.distanceKm ?? 0), 0)
+  const allRunMinutes = runSessions.reduce((total, session) => total + session.durationMinutes, 0)
+  const avgPaceAllSeconds = allRunKm > 0 ? (allRunMinutes * 60) / allRunKm : null
+  const avgPaceAll = avgPaceAllSeconds
+    ? `${Math.floor(avgPaceAllSeconds / 60)}:${Math.round(avgPaceAllSeconds % 60)
+        .toString()
+        .padStart(2, '0')} /km`
+    : '—'
+  const totalElevationAll = pt.items.reduce(
+    (total, session) => total + (session.elevationGain ?? 0),
+    0,
+  )
+  const totalCaloriesAll = pt.items.reduce((total, session) => total + (session.calories ?? 0), 0)
+  const trainingDayKeys = new Set(
+    pt.items
+      .map((session) => {
+        const started = toDate(session.startedAt)
+        return started ? dateKey(started) : null
+      })
+      .filter((key): key is string => key !== null),
+  )
+  const avgSessionAll = pt.items.length ? Math.round(ptAll / pt.items.length) : 0
+  const longestSessionAll = pt.items.reduce(
+    (best, session) => Math.max(best, session.durationMinutes),
+    0,
+  )
+  const avgDistancePerRun = runSessions.length ? allRunKm / runSessions.length : 0
+  const avgHrAll = average(pt.items.map((session) => session.avgHr))
+  const maxHrAll = pt.items.reduce((best, session) => Math.max(best, session.maxHr ?? 0), 0)
+  const monthStart = new Date(new Date().getFullYear(), new Date().getMonth(), 1)
+  const monthMinutes = pt.items.reduce((total, session) => {
+    const started = toDate(session.startedAt)
+    return started && started >= monthStart ? total + session.durationMinutes : total
+  }, 0)
+  const thirtyStart = addDays(startOfDay(new Date()), -30)
+  const last30 = pt.items.filter((session) => {
+    const started = toDate(session.startedAt)
+    return started !== null && started >= thirtyStart
+  })
+  const fastestPaceSeconds = runSessions.reduce((best, session) => {
+    const km = session.distanceKm ?? 0
+    return km > 0 ? Math.min(best, (session.durationMinutes * 60) / km) : best
+  }, Number.POSITIVE_INFINITY)
+  const fastestPace = Number.isFinite(fastestPaceSeconds)
+    ? `${Math.floor(fastestPaceSeconds / 60)}:${Math.round(fastestPaceSeconds % 60)
+        .toString()
+        .padStart(2, '0')} /km`
+    : '—'
+  const longestTrainingStreak = (() => {
+    const sorted = Array.from(trainingDayKeys).sort()
+    let best = 0
+    let run = 0
+    let previous: Date | null = null
+    for (const key of sorted) {
+      const day = new Date(`${key}T00:00:00`)
+      run = previous && dateKey(addDays(previous, 1)) === key ? run + 1 : 1
+      previous = day
+      best = Math.max(best, run)
+    }
+    return best
+  })()
+  const trainingFirstStart = pt.items.reduce((earliest, session) => {
+    const started = toDate(session.startedAt)
+    return started && (!earliest || started < earliest) ? started : earliest
+  }, null as Date | null)
+  const trainingWeeks = trainingFirstStart
+    ? Math.max(1, (Date.now() - trainingFirstStart.getTime()) / (7 * 24 * 60 * 60 * 1000))
+    : 1
+  const sessionsPerWeek = pt.items.length / trainingWeeks
+  const activeDayCount = trainingDayKeys.size
+  const restDays = Math.max(
+    0,
+    trainingFirstStart
+      ? Math.round((Date.now() - trainingFirstStart.getTime()) / (24 * 60 * 60 * 1000)) -
+          activeDayCount
+      : 0,
+  )
+
+  const weeklyLoad = useMemo(() => {
+    const monday = startOfWeek(new Date())
+    const weeks = Array.from({ length: 12 }, (_, index) => ({
+      start: addDays(monday, -7 * (11 - index)),
+      minutes: 0,
+      km: 0,
+      sessions: 0,
+    }))
+    for (const session of pt.items) {
+      const started = toDate(session.startedAt)
+      if (!started) continue
+      const week = weeks.find(
+        (entry) => started >= entry.start && started < addDays(entry.start, 7),
+      )
+      if (!week) continue
+      week.minutes += session.durationMinutes
+      week.km += session.distanceKm ?? 0
+      week.sessions += 1
+    }
+    return weeks
+  }, [pt.items])
+
+  const paceTrend = useMemo(() => {
+    return pt.items
+      .filter((session) => session.type === 'run' && (session.distanceKm ?? 0) > 0)
+      .map((session) => ({ session, started: toDate(session.startedAt) }))
+      .filter((row): row is { session: PtSession; started: Date } => row.started !== null)
+      .sort((a, b) => a.started.getTime() - b.started.getTime())
+      .slice(-12)
+      .map((row) => ({
+        date: row.started,
+        secondsPerKm: (row.session.durationMinutes * 60) / (row.session.distanceKm as number),
+      }))
+  }, [pt.items])
 
   const loading = study.loading || tasks.loading || subjects.loading || pt.loading
 
@@ -642,6 +882,142 @@ export default function StatsPage() {
               streak={ptStreak}
             />
           </div>
+
+          <div className="mt-5 flex justify-center">
+            <Button
+              variant="secondary"
+              size="sm"
+              aria-expanded={showMore}
+              onClick={() => setShowMore((value) => !value)}
+            >
+              {showMore ? 'Show less' : 'Show more stats'}
+              <ChevronDownIcon
+                className={cn('size-4 transition-transform duration-150', showMore && 'rotate-180')}
+              />
+            </Button>
+          </div>
+
+          {showMore ? (
+            <div className="mt-4 space-y-4">
+              <div className="grid gap-4 lg:grid-cols-2">
+                <Card className="p-5">
+                  <div className="flex items-baseline justify-between">
+                    <p className="text-sm font-medium text-ink">Weekly load</p>
+                    <span className="text-xs text-ink-muted">last 12 weeks</span>
+                  </div>
+                  <div className="mt-4">
+                    <WeeklyLoadChart weeks={weeklyLoad} />
+                  </div>
+                </Card>
+                <Card className="p-5">
+                  <div className="flex items-baseline justify-between">
+                    <p className="text-sm font-medium text-ink">Pace trend</p>
+                    <span className="text-xs text-ink-muted">last 12 runs</span>
+                  </div>
+                  <div className="mt-4">
+                    <PaceTrendChart points={paceTrend} />
+                  </div>
+                </Card>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+                <Stat
+                  label="Total sessions"
+                  value={pt.items.length}
+                  hint={`${runSessions.length} runs`}
+                  icon={<RunIcon size={16} />}
+                />
+                <Stat
+                  label="Distance all time"
+                  value={`${Math.round(allRunKm * 10) / 10} km`}
+                  hint={`${Math.round(avgDistancePerRun * 10) / 10} km per run`}
+                  icon={<RouteIcon size={16} />}
+                />
+                <Stat
+                  label="Elevation all time"
+                  value={`${Math.round(totalElevationAll)} m`}
+                  icon={<MountainIcon size={16} />}
+                />
+                <Stat
+                  label="Calories all time"
+                  value={`${Math.round(totalCaloriesAll)} kcal`}
+                  icon={<ZapIcon size={16} />}
+                />
+                <Stat
+                  label="Avg session"
+                  value={`${avgSessionAll} min`}
+                  hint={`longest ${longestSessionAll} min`}
+                  icon={<TimerIcon size={16} />}
+                />
+                <Stat
+                  label="Active days"
+                  value={activeDayCount}
+                  hint={`${longestTrainingStreak} day best streak`}
+                  icon={<FlameIcon size={16} />}
+                />
+                <Stat
+                  label="Avg pace all time"
+                  value={avgPaceAll}
+                  hint={`fastest ${fastestPace}`}
+                  icon={<TargetIcon size={16} />}
+                />
+                <Stat
+                  label="Sessions per week"
+                  value={Math.round(sessionsPerWeek * 10) / 10}
+                  hint={`${Math.round((ptAll / trainingWeeks / 60) * 10) / 10} h average`}
+                  icon={<ChartIcon size={16} />}
+                />
+                <Stat
+                  label="This month"
+                  value={durationLabel(monthMinutes)}
+                  hint="month to date"
+                  icon={<ClockIcon size={16} />}
+                />
+                <Stat
+                  label="Last 30 days"
+                  value={durationLabel(last30.reduce((total, session) => total + session.durationMinutes, 0))}
+                  hint={`${last30.length} sessions`}
+                  icon={<ClockIcon size={16} />}
+                />
+                <Stat
+                  label="Average HR"
+                  value={avgHrAll ? `${Math.round(avgHrAll)} bpm` : '—'}
+                  hint={maxHrAll > 0 ? `max ${Math.round(maxHrAll)} bpm` : 'no HR data'}
+                  icon={<HeartIcon size={16} />}
+                />
+                <Stat
+                  label="Rest days"
+                  value={restDays}
+                  hint="since your first session"
+                  icon={<TimerIcon size={16} />}
+                />
+                <Stat
+                  label="Runs"
+                  value={runSessions.length}
+                  hint={`${Math.round((allRunMinutes / 60) * 10) / 10} h on feet`}
+                  icon={<RunIcon size={16} />}
+                />
+                <Stat
+                  label="Football"
+                  value={pt.items.filter((session) => session.type === 'football').length}
+                  hint="sessions"
+                  icon={<TargetIcon size={16} />}
+                />
+                <Stat
+                  label="Gym"
+                  value={pt.items.filter((session) => session.type === 'gym').length}
+                  hint="sessions"
+                  icon={<ZapIcon size={16} />}
+                />
+                <Stat
+                  label="Disciplines"
+                  value={new Set(pt.items.map((session) => session.type)).size}
+                  hint="types logged"
+                  icon={<ChartIcon size={16} />}
+                />
+              </div>
+            </div>
+          ) : null}
 
         <div className="mt-8" aria-labelledby="wellbeing">
           <div className="mb-3 flex items-baseline justify-between">
