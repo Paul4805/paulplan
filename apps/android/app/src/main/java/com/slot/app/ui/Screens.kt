@@ -756,7 +756,8 @@ fun FocusScreen(vm: SlotViewModel, modifier: Modifier = Modifier) {
     val total = (timer.minutes * 60).coerceAtLeast(1)
     val progress = 1f - timer.remainingSec.toFloat() / total.toFloat()
     val focusPresets = listOf(15, 25, 45, 60)
-    var customOpen by remember { mutableStateOf(false) }
+    val breakPresets = listOf(3, 5, 10, 15)
+    var customTarget by remember { mutableStateOf<String?>(null) }
     var customText by remember { mutableStateOf("") }
 
     Column(
@@ -794,7 +795,7 @@ fun FocusScreen(vm: SlotViewModel, modifier: Modifier = Modifier) {
                     selected = focusMinutes == minutes,
                     onClick = {
                         vm.setFocusMinutes(minutes)
-                        if (!timer.running) {
+                        if (!timer.running && timer.phase == "focus") {
                             FocusTimer.setPhase(context, "focus", minutes, shortMinutes)
                         }
                     },
@@ -803,8 +804,36 @@ fun FocusScreen(vm: SlotViewModel, modifier: Modifier = Modifier) {
             }
             FilterChip(
                 selected = focusMinutes !in focusPresets,
-                onClick = { customOpen = true },
+                onClick = { customTarget = "focus" },
                 label = { Text(if (focusMinutes in focusPresets) "Custom…" else "${focusMinutes}m") },
+            )
+        }
+
+        Text(
+            "Break length",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Row(
+            modifier = Modifier.horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(Tokens.Space.s2),
+        ) {
+            breakPresets.forEach { minutes ->
+                FilterChip(
+                    selected = shortMinutes == minutes,
+                    onClick = {
+                        vm.setBreakMinutes(minutes)
+                        if (!timer.running && timer.phase == "short") {
+                            FocusTimer.setPhase(context, "short", focusMinutes, minutes)
+                        }
+                    },
+                    label = { Text("${minutes}m") },
+                )
+            }
+            FilterChip(
+                selected = shortMinutes !in breakPresets,
+                onClick = { customTarget = "short" },
+                label = { Text(if (shortMinutes in breakPresets) "Custom…" else "${shortMinutes}m") },
             )
         }
 
@@ -892,15 +921,16 @@ fun FocusScreen(vm: SlotViewModel, modifier: Modifier = Modifier) {
         }
     }
 
-    if (customOpen) {
+    customTarget?.let { target ->
+        val isFocus = target == "focus"
         AlertDialog(
-            onDismissRequest = { customOpen = false },
-            title = { Text("Focus length") },
+            onDismissRequest = { customTarget = null },
+            title = { Text(if (isFocus) "Focus length" else "Break length") },
             text = {
                 OutlinedTextField(
                     value = customText,
                     onValueChange = { value -> customText = value.filter(Char::isDigit).take(3) },
-                    label = { Text("Minutes (5-180)") },
+                    label = { Text("Minutes (1-180)") },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 )
@@ -908,21 +938,28 @@ fun FocusScreen(vm: SlotViewModel, modifier: Modifier = Modifier) {
             confirmButton = {
                 TextButton(
                     onClick = {
-                        val minutes = customText.toIntOrNull()?.coerceIn(5, 180)
+                        val minutes = customText.toIntOrNull()?.coerceIn(1, 180)
                         if (minutes != null) {
-                            vm.setFocusMinutes(minutes)
-                            if (!timer.running) {
-                                FocusTimer.setPhase(context, "focus", minutes, shortMinutes)
+                            if (isFocus) {
+                                vm.setFocusMinutes(minutes)
+                                if (!timer.running && timer.phase == "focus") {
+                                    FocusTimer.setPhase(context, "focus", minutes, shortMinutes)
+                                }
+                            } else {
+                                vm.setBreakMinutes(minutes)
+                                if (!timer.running && timer.phase == "short") {
+                                    FocusTimer.setPhase(context, "short", focusMinutes, minutes)
+                                }
                             }
-                            customOpen = false
+                            customTarget = null
                             customText = ""
                         }
                     },
-                    enabled = customText.toIntOrNull()?.let { it in 5..180 } == true,
+                    enabled = customText.toIntOrNull()?.let { it in 1..180 } == true,
                 ) { Text("Set") }
             },
             dismissButton = {
-                TextButton(onClick = { customOpen = false }) { Text("Cancel") }
+                TextButton(onClick = { customTarget = null }) { Text("Cancel") }
             },
         )
     }

@@ -481,13 +481,13 @@ class SlotRepository(
         ).await()
     }
 
-    suspend fun updatePomodoro(focusMinutes: Int, shortMinutes: Int) {
+    suspend fun updatePomodoro(focusMinutes: Int, shortMinutes: Int, longMinutes: Int) {
         col("meta").document("profile").set(
             mapOf(
                 "pomodoro" to mapOf(
                     "focus" to focusMinutes.toLong(),
                     "short" to shortMinutes.toLong(),
-                    "long" to 15L,
+                    "long" to longMinutes.toLong(),
                 ),
                 "updatedAt" to FieldValue.serverTimestamp(),
             ),
