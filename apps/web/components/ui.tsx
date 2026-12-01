@@ -257,21 +257,61 @@ export function PageHeader({
   title,
   description,
   actions,
+  icon,
 }: {
   title: string
   description?: string
   actions?: ReactNode
+  icon?: ReactNode
 }) {
   return (
     <header className="flex flex-col gap-3 pb-6 sm:flex-row sm:items-end sm:justify-between">
-      <div className="space-y-1">
-        <h1 className="text-xl font-semibold tracking-tight text-ink sm:text-xxl">{title}</h1>
-        {description ? (
-          <p className="max-w-prose text-sm leading-relaxed text-ink-muted">{description}</p>
+      <div className="flex items-start gap-3">
+        {icon ? (
+          <span className="mt-0.5 flex size-10 shrink-0 items-center justify-center rounded-chip border border-border bg-surface text-accent-text">
+            {icon}
+          </span>
         ) : null}
+        <div className="space-y-1">
+          <h1 className="text-xl font-semibold tracking-tight text-ink sm:text-xxl">{title}</h1>
+          {description ? (
+            <p className="max-w-prose text-sm leading-relaxed text-ink-muted">{description}</p>
+          ) : null}
+        </div>
       </div>
       {actions ? <div className="flex flex-wrap items-center gap-2">{actions}</div> : null}
     </header>
+  )
+}
+
+export function Stat({
+  label,
+  value,
+  hint,
+  icon,
+  className,
+}: {
+  label: string
+  value: ReactNode
+  hint?: ReactNode
+  icon?: ReactNode
+  className?: string
+}) {
+  return (
+    <Card className={cn('p-4', className)}>
+      <div className="flex items-start justify-between gap-2">
+        <p className="text-xs uppercase tracking-wide text-ink-muted">{label}</p>
+        {icon ? (
+          <span className="flex size-7 shrink-0 items-center justify-center rounded-chip bg-surface-elevated text-ink-muted">
+            {icon}
+          </span>
+        ) : null}
+      </div>
+      <p className="mt-2 text-xxl font-semibold leading-none tabular-nums tracking-tight text-ink">
+        {value}
+      </p>
+      {hint ? <p className="mt-1.5 text-sm leading-snug text-ink-muted">{hint}</p> : null}
+    </Card>
   )
 }
 

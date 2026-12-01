@@ -6,6 +6,7 @@ import { useEffect, type ReactNode } from 'react'
 
 import { InPageReminders } from '@/components/reminders'
 import { cn } from '@/components/ui'
+import { NAV_ICONS, SettingsIcon } from '@/components/icons'
 import { useAuth } from '@/lib/auth'
 import { runTaskMaintenance } from '@/lib/task-lifecycle'
 
@@ -37,15 +38,6 @@ function Mark() {
     <span className="flex size-7 items-center justify-center rounded-chip bg-accent-solid text-xs font-semibold tracking-tight text-accent-fg">
       P
     </span>
-  )
-}
-
-function SettingsIcon() {
-  return (
-    <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="1.6">
-      <circle cx="12" cy="12" r="3" />
-      <path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1 1.55V21a2 2 0 1 1-4 0v-.09a1.7 1.7 0 0 0-1.11-1.55 1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.7 1.7 0 0 0 .34-1.87 1.7 1.7 0 0 0-1.55-1H3a2 2 0 1 1 0-4h.09a1.7 1.7 0 0 0 1.55-1.11 1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.7 1.7 0 0 0 1.87.34H9a1.7 1.7 0 0 0 1-1.55V3a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 1 1.55 1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.7 1.7 0 0 0-.34 1.87V9a1.7 1.7 0 0 0 1.55 1H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.51 1z" />
-    </svg>
   )
 }
 
@@ -101,18 +93,20 @@ export function AppShell({ children }: { children: ReactNode }) {
         <nav aria-label="Primary" className="flex flex-col gap-0.5">
           {NAV.map((item) => {
             const active = path === item.href
+            const Icon = NAV_ICONS[item.href]
             return (
               <Link
                 key={item.href}
                 href={item.href}
                 aria-current={active ? 'page' : undefined}
                 className={cn(
-                  'rounded-chip px-3 py-2 text-sm font-medium transition-colors duration-fast',
+                  'flex items-center gap-2.5 rounded-chip px-3 py-2 text-sm font-medium transition-colors duration-fast',
                   active
                     ? 'bg-accent-subtle text-accent-text'
                     : 'text-ink-secondary hover:bg-surface-elevated hover:text-ink',
                 )}
               >
+                <Icon size={17} className={active ? 'text-accent-text' : 'text-ink-muted'} />
                 {item.label}
               </Link>
             )
@@ -130,7 +124,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                 : 'text-ink-secondary hover:bg-surface-elevated hover:text-ink',
             )}
           >
-            <SettingsIcon />
+            <SettingsIcon size={17} />
             Settings
           </Link>
           <p className="truncate px-3 pt-1 text-xs text-ink-muted">{user?.email}</p>
@@ -167,16 +161,18 @@ export function AppShell({ children }: { children: ReactNode }) {
         <ul className="mx-auto flex max-w-md items-stretch">
           {MOBILE_NAV.map((item) => {
             const active = path === item.href
+            const Icon = NAV_ICONS[item.href]
             return (
               <li key={item.href} className="flex-1">
                 <Link
                   href={item.href}
                   aria-current={active ? 'page' : undefined}
                   className={cn(
-                    'flex h-14 flex-col items-center justify-center text-xs font-medium transition-colors duration-fast',
+                    'flex h-14 flex-col items-center justify-center gap-0.5 text-[11px] font-medium transition-colors duration-fast',
                     active ? 'text-accent-text' : 'text-ink-muted hover:text-ink',
                   )}
                 >
+                  <Icon size={18} />
                   {item.label}
                 </Link>
               </li>

@@ -24,6 +24,7 @@ import {
   Skeleton,
   cn,
 } from '@/components/ui'
+import { SettingsIcon } from '@/components/icons'
 import { useAuth } from '@/lib/auth'
 import {
   createDoc,
@@ -512,7 +513,7 @@ export default function SettingsPage() {
 
   return (
     <div className="space-y-10">
-      <PageHeader title="Settings" description="Account, preferences, connections, and your data." />
+      <PageHeader title="Settings" icon={<SettingsIcon size={20} />} description="Account, preferences, connections, and your data." />
 
       <div className="flex flex-wrap gap-2">
         {SECTIONS.map((item) => (

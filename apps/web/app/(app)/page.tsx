@@ -6,6 +6,7 @@ import { useMemo, useState } from 'react'
 import { ClassDialog } from '@/components/class-dialog'
 import { ActionMenu } from '@/components/action-menu'
 import { TaskDialog } from '@/components/task-dialog'
+import { HomeIcon } from '@/components/icons'
 import {
   Badge,
   Button,
@@ -143,6 +144,7 @@ export default function TodayPage() {
     <div>
       <PageHeader
         title={`${greeting(now.getHours())}.`}
+        icon={<HomeIcon size={20} />}
         description={today.toLocaleDateString(undefined, {
           weekday: 'long',
           day: 'numeric',

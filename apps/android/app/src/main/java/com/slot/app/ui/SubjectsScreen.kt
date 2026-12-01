@@ -10,6 +10,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -104,7 +107,7 @@ fun SubjectsScreen(vm: SlotViewModel, modifier: Modifier = Modifier) {
 
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
-            SectionTitle("Weekly slots")
+            SectionTitle("Weekly slots", icon = Icons.Filled.DateRange)
             if (slots.isEmpty()) {
                 EmptyHint("No slots", "Add the weekly class times for this subject.")
             } else {
@@ -126,7 +129,7 @@ fun SubjectsScreen(vm: SlotViewModel, modifier: Modifier = Modifier) {
 
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
-            SectionTitle("Tasks")
+            SectionTitle("Tasks", icon = Icons.Filled.CheckCircle)
             if (subjectTasks.isEmpty()) {
                 EmptyHint("No tasks", "Tasks linked to this subject show up here and in Tasks.")
             } else {

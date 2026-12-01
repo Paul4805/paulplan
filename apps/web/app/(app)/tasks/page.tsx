@@ -3,6 +3,7 @@
 import { useMemo, useState } from 'react'
 
 import { TaskDialog } from '@/components/task-dialog'
+import { TaskIcon } from '@/components/icons'
 import {
   Badge,
   Button,
@@ -185,6 +186,7 @@ export default function TasksPage() {
     <div>
       <PageHeader
         title="Tasks"
+        icon={<TaskIcon size={20} />}
         description={`${openCount} open ${openCount === 1 ? 'task' : 'tasks'}${subjectFilter ? ' for this subject' : ''}.`}
         actions={
           <Button

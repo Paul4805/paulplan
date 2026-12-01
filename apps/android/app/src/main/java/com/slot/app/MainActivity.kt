@@ -24,7 +24,14 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.List
 import androidx.compose.material3.Button
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -43,6 +50,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -91,14 +99,14 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private data class Destination(val route: String, val label: String)
+private data class Destination(val route: String, val label: String, val icon: ImageVector)
 
 private val DESTINATIONS = listOf(
-    Destination("today", "Today"),
-    Destination("timetable", "Timetable"),
-    Destination("tasks", "Tasks"),
-    Destination("training", "Training"),
-    Destination("stats", "Stats"),
+    Destination("today", "Today", Icons.Filled.Home),
+    Destination("timetable", "Timetable", Icons.Filled.DateRange),
+    Destination("tasks", "Tasks", Icons.Filled.CheckCircle),
+    Destination("training", "Training", Icons.Filled.Favorite),
+    Destination("stats", "Stats", Icons.Filled.List),
 )
 
 @Composable
@@ -143,14 +151,10 @@ private fun SlotRoot(vm: SlotViewModel) {
                             }
                         },
                         icon = {
-                            Box(
-                                Modifier
-                                    .size(6.dp)
-                                    .clip(CircleShape)
-                                    .background(
-                                        if (selected) MaterialTheme.colorScheme.primary
-                                        else MaterialTheme.colorScheme.outline,
-                                    ),
+                            Icon(
+                                imageVector = destination.icon,
+                                contentDescription = null,
+                                modifier = Modifier.size(20.dp),
                             )
                         },
                         label = { Text(destination.label) },

@@ -75,6 +75,7 @@ dependencies {
     implementation(libs.compose.graphics)
     implementation(libs.compose.preview)
     implementation(libs.compose.material3)
+    implementation(libs.compose.material.icons.core)
 
     implementation(platform(libs.firebase.bom))
     implementation(libs.firebase.auth)

@@ -8,6 +8,7 @@ import { Timestamp } from 'firebase/firestore'
 import { ClassDialog } from '@/components/class-dialog'
 import { SubjectDialog } from '@/components/subject-dialog'
 import { TaskDialog } from '@/components/task-dialog'
+import { BookIcon } from '@/components/icons'
 import {
   Badge,
   Button,
@@ -146,6 +147,7 @@ function SubjectDetail({
 
       <PageHeader
         title={subject.name}
+        icon={<BookIcon size={20} />}
         description={[subject.code, subject.teacher, subject.room].filter(Boolean).join(' · ') || undefined}
         actions={
           <>
@@ -436,6 +438,7 @@ function SubjectsInner() {
     <div>
       <PageHeader
         title="Subjects"
+        icon={<BookIcon size={20} />}
         description="Every subject gets a colour, a weekly target, and its own study history."
         actions={
           <Button size="sm" onClick={() => setAddOpen(true)}>

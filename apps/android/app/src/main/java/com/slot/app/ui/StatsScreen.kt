@@ -20,8 +20,16 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.List
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -74,6 +82,7 @@ fun StatsScreen(vm: SlotViewModel, modifier: Modifier = Modifier) {
     val profile by vm.profile.collectAsStateWithLifecycle()
 
     var range by rememberSaveable { mutableStateOf("week") }
+    var section by rememberSaveable { mutableStateOf("academics") }
 
     val zone = ZoneId.systemDefault()
     val today = LocalDate.now()
@@ -205,6 +214,16 @@ fun StatsScreen(vm: SlotViewModel, modifier: Modifier = Modifier) {
             }
         }
 
+        Row(horizontalArrangement = Arrangement.spacedBy(Tokens.Space.s2)) {
+            listOf("academics" to "Academics", "training" to "Training").forEach { (value, label) ->
+                FilterChip(
+                    selected = section == value,
+                    onClick = { section = value },
+                    label = { Text(label) },
+                )
+            }
+        }
+
         Text(
             when (range) {
                 "month" -> "This month"
@@ -216,8 +235,9 @@ fun StatsScreen(vm: SlotViewModel, modifier: Modifier = Modifier) {
             letterSpacing = 1.2.sp,
         )
 
+        if (section == "academics") {
         Column(verticalArrangement = Arrangement.spacedBy(Tokens.Space.s3)) {
-            SectionLabel("Academics")
+            SectionLabel("Academics", icon = Icons.Filled.DateRange)
 
             Row(horizontalArrangement = Arrangement.spacedBy(Tokens.Space.s3)) {
                 StatCard(
@@ -225,12 +245,14 @@ fun StatsScreen(vm: SlotViewModel, modifier: Modifier = Modifier) {
                     value = hours(studyRange),
                     hint = "total ${hours(studyAll)}",
                     modifier = Modifier.weight(1f),
+                    icon = Icons.Filled.DateRange,
                 )
                 StatCard(
                     label = "Tasks done",
                     value = doneRange.toString(),
                     hint = "$doneAll all time · $open open",
                     modifier = Modifier.weight(1f),
+                    icon = Icons.Filled.CheckCircle,
                 )
             }
 
@@ -240,12 +262,14 @@ fun StatsScreen(vm: SlotViewModel, modifier: Modifier = Modifier) {
                     value = hours(studyAll),
                     hint = "${study.size} sessions",
                     modifier = Modifier.weight(1f),
+                    icon = Icons.Filled.List,
                 )
                 StatCard(
                     label = "Completed all time",
                     value = doneAll.toString(),
                     hint = "${subjects.size} subjects",
                     modifier = Modifier.weight(1f),
+                    icon = Icons.Filled.Star,
                 )
             }
 
@@ -271,11 +295,10 @@ fun StatsScreen(vm: SlotViewModel, modifier: Modifier = Modifier) {
                 color = MaterialTheme.colorScheme.primary,
             )
         }
-
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        } else {
 
         Column(verticalArrangement = Arrangement.spacedBy(Tokens.Space.s3)) {
-            SectionLabel("Physical training")
+            SectionLabel("Physical training", icon = Icons.Filled.Favorite)
 
             Text(
                 if (studyRange + ptRange > 0) {
@@ -293,12 +316,14 @@ fun StatsScreen(vm: SlotViewModel, modifier: Modifier = Modifier) {
                     value = hours(ptRange),
                     hint = "total ${hours(ptAll)}",
                     modifier = Modifier.weight(1f),
+                    icon = Icons.Filled.Favorite,
                 )
                 StatCard(
                     label = "Sessions",
                     value = ptRangeCount.toString(),
                     hint = "${pt.size} all time",
                     modifier = Modifier.weight(1f),
+                    icon = Icons.Filled.CheckCircle,
                 )
             }
 
@@ -308,12 +333,14 @@ fun StatsScreen(vm: SlotViewModel, modifier: Modifier = Modifier) {
                     value = "%.1f km".format(kmRange),
                     hint = "avg pace $avgPace",
                     modifier = Modifier.weight(1f),
+                    icon = Icons.Filled.PlayArrow,
                 )
                 StatCard(
                     label = "Longest run",
                     value = "%.1f km".format(longestRunKm),
                     hint = "personal best",
                     modifier = Modifier.weight(1f),
+                    icon = Icons.Filled.Star,
                 )
             }
 
@@ -403,6 +430,7 @@ fun StatsScreen(vm: SlotViewModel, modifier: Modifier = Modifier) {
                 )
             }
         }
+        }
         Spacer(Modifier.height(Tokens.Space.s4))
     }
 }
@@ -434,13 +462,26 @@ private fun sleepLabel(minutes: Double): String {
 }
 
 @Composable
-private fun SectionLabel(text: String) {
-    Text(
-        text = text.uppercase(),
-        style = MaterialTheme.typography.labelSmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        letterSpacing = 1.2.sp,
-    )
+private fun SectionLabel(text: String, icon: androidx.compose.ui.graphics.vector.ImageVector? = null) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(Tokens.Space.s2),
+    ) {
+        if (icon != null) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                modifier = Modifier.size(16.dp),
+                tint = MaterialTheme.colorScheme.primary,
+            )
+        }
+        Text(
+            text = text.uppercase(),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            letterSpacing = 1.2.sp,
+        )
+    }
 }
 
 @Composable

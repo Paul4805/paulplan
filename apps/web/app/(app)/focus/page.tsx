@@ -13,6 +13,7 @@ import {
   Select,
   Skeleton,
 } from '@/components/ui'
+import { TimerIcon } from '@/components/icons'
 import { useAuth } from '@/lib/auth'
 import { createDoc, useCollection, useDoc, userPath } from '@/lib/db'
 import { tagDot } from '@/lib/tag'
@@ -278,6 +279,7 @@ export default function FocusPage() {
     <div>
       <PageHeader
         title="Focus"
+        icon={<TimerIcon size={20} />}
         description="A pomodoro that logs itself. The timer keeps running if you close this tab."
       />
 

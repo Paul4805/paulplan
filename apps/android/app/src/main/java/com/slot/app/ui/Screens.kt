@@ -19,9 +19,14 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -175,18 +180,20 @@ fun TodayScreen(
                     ?: next?.let { "in ${it.startMinutes - minuteOfDay} min" }
                     ?: "Nothing scheduled",
                 modifier = Modifier.weight(1f),
+                icon = Icons.Filled.PlayArrow,
             )
             StatCard(
                 label = "Open tasks",
                 value = open.size.toString(),
                 hint = "${if (dueSoonCount > 0) "$dueSoonCount due soon · " else ""}$studied min studied",
                 modifier = Modifier.weight(1f),
+                icon = Icons.Filled.CheckCircle,
             )
         }
 
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
-        SectionTitle("Today's schedule")
+        SectionTitle("Today's schedule", icon = Icons.Filled.DateRange)
         if (termNotice != null) {
             EmptyHint("Out of term", "$termNotice Adjust the dates on the web dashboard in Settings.")
         } else if (todays.isEmpty()) {
@@ -275,7 +282,7 @@ fun TodayScreen(
 
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
-        SectionTitle("Open tasks")
+        SectionTitle("Open tasks", icon = Icons.Filled.CheckCircle)
         if (upNext.isEmpty()) {
             EmptyHint("No open tasks", "Everything is done. Add one when something comes up.")
         } else {

@@ -10,8 +10,23 @@ import {
   Progress,
   Segmented,
   Skeleton,
+  Stat,
   cn,
 } from '@/components/ui'
+import {
+  ChartIcon,
+  ClockIcon,
+  FlameIcon,
+  HeartIcon,
+  MountainIcon,
+  RouteIcon,
+  RunIcon,
+  TargetIcon,
+  TaskIcon,
+  TimerIcon,
+  TrophyIcon,
+  ZapIcon,
+} from '@/components/icons'
 import { useAuth } from '@/lib/auth'
 import { useCollection, useDoc, userPath } from '@/lib/db'
 import { activityStreak, dateKey, rangeDays, rangeLabel, rangeStart, type StatsRange } from '@/lib/stats'
@@ -208,6 +223,7 @@ function HeatmapSummary({
 export default function StatsPage() {
   const { user } = useAuth()
   const [range, setRange] = useState<StatsRange>('week')
+  const [section, setSection] = useState<'academics' | 'training'>('academics')
 
   const study = useCollection<StudySession>(user ? userPath(user.uid, 'studySessions') : null)
   const tasks = useCollection<Task>(user ? userPath(user.uid, 'tasks') : null)
@@ -381,6 +397,7 @@ export default function StatsPage() {
     <div className="space-y-10">
       <PageHeader
         title="Stats"
+        icon={<ChartIcon size={20} />}
         description="What the term actually looked like — study on one side, training and recovery on the other."
         actions={
           <Segmented<StatsRange>
@@ -405,36 +422,43 @@ export default function StatsPage() {
         {meta?.termName && range === 'term' ? ` · ${meta.termName}` : ''}
       </p>
 
-      <section aria-labelledby="academic-stats">
+      <Segmented<'academics' | 'training'>
+        label="Stats section"
+        value={section}
+        onChange={setSection}
+        options={[
+          { value: 'academics', label: 'Academics' },
+          { value: 'training', label: 'Training' },
+        ]}
+      />
+
+      {section === 'academics' ? (
+        <section aria-labelledby="academic-stats">
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-            <Card className="p-4">
-              <p className="text-xs uppercase tracking-wide text-ink-muted">Studied</p>
-              <p className="mt-2 text-xxl font-semibold tabular-nums text-ink">
-                {durationLabel(studyRange)}
-              </p>
-              <p className="mt-1 text-sm text-ink-muted">all time {durationLabel(studyAll)}</p>
-            </Card>
-            <Card className="p-4">
-              <p className="text-xs uppercase tracking-wide text-ink-muted">Tasks done</p>
-              <p className="mt-2 text-xxl font-semibold tabular-nums text-ink">{doneInRange.length}</p>
-              <p className="mt-1 text-sm text-ink-muted">
-                {doneAll} all time · {openTasks} open
-              </p>
-            </Card>
-            <Card className="p-4">
-              <p className="text-xs uppercase tracking-wide text-ink-muted">Study all time</p>
-              <p className="mt-2 text-xxl font-semibold tabular-nums text-ink">
-                {durationLabel(studyAll)}
-              </p>
-              <p className="mt-1 text-sm text-ink-muted">{study.items.length} sessions</p>
-            </Card>
-            <Card className="p-4">
-              <p className="text-xs uppercase tracking-wide text-ink-muted">Completed all time</p>
-              <p className="mt-2 text-xxl font-semibold tabular-nums text-ink">{doneAll}</p>
-              <p className="mt-1 text-sm text-ink-muted">
-                {subjects.items.filter((subject) => !subject.archived).length} subjects
-              </p>
-            </Card>
+            <Stat
+              label="Studied"
+              value={durationLabel(studyRange)}
+              hint={`all time ${durationLabel(studyAll)}`}
+              icon={<TimerIcon size={16} />}
+            />
+            <Stat
+              label="Tasks done"
+              value={doneInRange.length}
+              hint={`${doneAll} all time · ${openTasks} open`}
+              icon={<TaskIcon size={16} />}
+            />
+            <Stat
+              label="Study all time"
+              value={durationLabel(studyAll)}
+              hint={`${study.items.length} sessions`}
+              icon={<ClockIcon size={16} />}
+            />
+            <Stat
+              label="Completed all time"
+              value={doneAll}
+              hint={`${subjects.items.filter((subject) => !subject.archived).length} subjects`}
+              icon={<TrophyIcon size={16} />}
+            />
           </div>
 
         <div className="mt-4 grid gap-4 lg:grid-cols-2">
@@ -488,7 +512,7 @@ export default function StatsPage() {
             />
           </div>
         </section>
-
+      ) : (
       <section aria-labelledby="training-stats">
           <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
             <p className="text-sm text-ink-muted">
@@ -501,63 +525,67 @@ export default function StatsPage() {
           </div>
 
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-            <Card className="p-4">
-              <p className="text-xs uppercase tracking-wide text-ink-muted">Trained</p>
-              <p className="mt-2 text-xxl font-semibold tabular-nums text-ink">
-                {durationLabel(ptRange)}
-              </p>
-              <p className="mt-1 text-sm text-ink-muted">all time {durationLabel(ptAll)}</p>
-            </Card>
-            <Card className="p-4">
-              <p className="text-xs uppercase tracking-wide text-ink-muted">Sessions</p>
-              <p className="mt-2 text-xxl font-semibold tabular-nums text-ink">{ptRangeCount}</p>
-              <p className="mt-1 text-sm text-ink-muted">{pt.items.length} all time</p>
-            </Card>
-            <Card className="p-4">
-              <p className="text-xs uppercase tracking-wide text-ink-muted">Distance</p>
-              <p className="mt-2 text-xxl font-semibold tabular-nums text-ink">
-                {Math.round(kmRange * 10) / 10}
-                <span className="ml-1 text-base font-medium text-ink-muted">km</span>
-              </p>
-              <p className="mt-1 text-sm text-ink-muted">average pace {avgPace}</p>
-            </Card>
-            <Card className="p-4">
-              <p className="text-xs uppercase tracking-wide text-ink-muted">Longest run</p>
-              <p className="mt-2 text-xxl font-semibold tabular-nums text-ink">
-                {Math.round(longestRunKm * 10) / 10}
-                <span className="ml-1 text-base font-medium text-ink-muted">km</span>
-              </p>
-              <p className="mt-1 text-sm text-ink-muted">personal best</p>
-            </Card>
+            <Stat
+              label="Trained"
+              value={durationLabel(ptRange)}
+              hint={`all time ${durationLabel(ptAll)}`}
+              icon={<RunIcon size={16} />}
+            />
+            <Stat
+              label="Sessions"
+              value={ptRangeCount}
+              hint={`${pt.items.length} all time`}
+              icon={<TargetIcon size={16} />}
+            />
+            <Stat
+              label="Distance"
+              value={
+                <>
+                  {Math.round(kmRange * 10) / 10}
+                  <span className="ml-1 text-base font-medium text-ink-muted">km</span>
+                </>
+              }
+              hint={`average pace ${avgPace}`}
+              icon={<RouteIcon size={16} />}
+            />
+            <Stat
+              label="Longest run"
+              value={
+                <>
+                  {Math.round(longestRunKm * 10) / 10}
+                  <span className="ml-1 text-base font-medium text-ink-muted">km</span>
+                </>
+              }
+              hint="personal best"
+              icon={<TrophyIcon size={16} />}
+            />
           </div>
 
           <div className="mt-3 grid grid-cols-2 gap-3 lg:grid-cols-4">
-            <Card className="p-3">
-              <p className="text-[11px] uppercase tracking-wide text-ink-muted">Elevation</p>
-              <p className="mt-1.5 text-lg font-semibold tabular-nums text-ink">
-                {Math.round(elevationRange)} m
-              </p>
-            </Card>
-            <Card className="p-3">
-              <p className="text-[11px] uppercase tracking-wide text-ink-muted">Calories</p>
-              <p className="mt-1.5 text-lg font-semibold tabular-nums text-ink">
-                {Math.round(caloriesRange)} kcal
-              </p>
-            </Card>
-            <Card className="p-3">
-              <p className="text-[11px] uppercase tracking-wide text-ink-muted">Avg session</p>
-              <p className="mt-1.5 text-lg font-semibold tabular-nums text-ink">
-                {ptRangeCount > 0 ? durationLabel(Math.round(ptRange / ptRangeCount)) : '—'}
-              </p>
-            </Card>
-            <Card className="p-3">
-              <p className="text-[11px] uppercase tracking-wide text-ink-muted">Study balance</p>
-              <p className="mt-1.5 text-lg font-semibold tabular-nums text-ink">
-                {studyRange + ptRange > 0
+            <Stat
+              label="Elevation"
+              value={`${Math.round(elevationRange)} m`}
+              icon={<MountainIcon size={16} />}
+            />
+            <Stat
+              label="Calories"
+              value={`${Math.round(caloriesRange)} kcal`}
+              icon={<ZapIcon size={16} />}
+            />
+            <Stat
+              label="Avg session"
+              value={ptRangeCount > 0 ? durationLabel(Math.round(ptRange / ptRangeCount)) : '—'}
+              icon={<TimerIcon size={16} />}
+            />
+            <Stat
+              label="Study balance"
+              value={
+                studyRange + ptRange > 0
                   ? `${Math.round((studyRange / (studyRange + ptRange)) * 100)}%`
-                  : '—'}
-              </p>
-            </Card>
+                  : '—'
+              }
+              icon={<ChartIcon size={16} />}
+            />
           </div>
 
         <div className="mt-4 grid gap-4 lg:grid-cols-2">
@@ -678,6 +706,7 @@ export default function StatsPage() {
           )}
         </div>
       </section>
+      )}
     </div>
   )
 }

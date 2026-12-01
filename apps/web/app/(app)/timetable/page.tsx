@@ -4,6 +4,7 @@ import { Fragment, useEffect, useMemo, useState } from 'react'
 
 import { ClassDialog } from '@/components/class-dialog'
 import { ActionMenu } from '@/components/action-menu'
+import { CalendarIcon } from '@/components/icons'
 import {
   Badge,
   Button,
@@ -224,6 +225,7 @@ export default function TimetablePage() {
     <div>
       <PageHeader
         title="Timetable"
+        icon={<CalendarIcon size={20} />}
         description="Your week repeats on its own. Times are wall-clock in your timetable timezone."
         actions={
           <ActionMenu
