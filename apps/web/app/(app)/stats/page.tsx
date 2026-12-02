@@ -635,11 +635,18 @@ export default function StatsPage() {
 
   return (
     <div className="space-y-10">
-      <PageHeader
-        title="Stats"
-        icon={<ChartIcon size={20} />}
-        description="What the term actually looked like — study on one side, training and recovery on the other."
-        actions={
+      <div className="space-y-4">
+        <PageHeader
+          title="Stats"
+          icon={<ChartIcon size={20} />}
+          description="What the term actually looked like — study on one side, training and recovery on the other."
+        />
+
+        {study.error ?? pt.error ? (
+          <ErrorNote error={study.error ?? pt.error} what="your stats" />
+        ) : null}
+
+        <div className="flex flex-wrap items-center gap-2">
           <Segmented<StatsRange>
             label="Stats range"
             value={range}
@@ -650,27 +657,22 @@ export default function StatsPage() {
               { value: 'term', label: 'Term' },
             ]}
           />
-        }
-      />
-
-      {study.error ?? pt.error ? (
-        <ErrorNote error={study.error ?? pt.error} what="your stats" />
-      ) : null}
-
-      <p className="text-xs uppercase tracking-wide text-ink-muted">
-        {rangeLabel(range)}
-        {meta?.termName && range === 'term' ? ` · ${meta.termName}` : ''}
-      </p>
-
-      <Segmented<'academics' | 'training'>
-        label="Stats section"
-        value={section}
-        onChange={setSection}
-        options={[
-          { value: 'academics', label: 'Academics' },
-          { value: 'training', label: 'Training' },
-        ]}
-      />
+          <span aria-hidden className="hidden h-5 w-px bg-border sm:block" />
+          <Segmented<'academics' | 'training'>
+            label="Stats section"
+            value={section}
+            onChange={setSection}
+            options={[
+              { value: 'academics', label: 'Academics' },
+              { value: 'training', label: 'Training' },
+            ]}
+          />
+          <span className="text-xs text-ink-muted sm:ml-auto">
+            {rangeLabel(range)}
+            {meta?.termName && range === 'term' ? ` · ${meta.termName}` : ''}
+          </span>
+        </div>
+      </div>
 
       {section === 'academics' ? (
         <section aria-labelledby="academic-stats">

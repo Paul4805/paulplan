@@ -5,6 +5,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -74,6 +76,7 @@ private data class BreakdownRow(
 
 private data class StreakStats(val current: Int, val longest: Int, val total: Int)
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun StatsScreen(vm: SlotViewModel, modifier: Modifier = Modifier) {
     val study by vm.sessions.collectAsStateWithLifecycle()
@@ -280,23 +283,27 @@ fun StatsScreen(vm: SlotViewModel, modifier: Modifier = Modifier) {
             )
         }
 
-        Row(horizontalArrangement = Arrangement.spacedBy(Tokens.Space.s2)) {
-            listOf("week" to "Week", "month" to "Month", "term" to "Term").forEach { (value, label) ->
-                FilterChip(
-                    selected = range == value,
-                    onClick = { range = value },
-                    label = { Text(label) },
-                )
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(Tokens.Space.s2),
+            verticalArrangement = Arrangement.spacedBy(Tokens.Space.s1),
+        ) {
+            Row(horizontalArrangement = Arrangement.spacedBy(Tokens.Space.s2)) {
+                listOf("week" to "Week", "month" to "Month", "term" to "Term").forEach { (value, label) ->
+                    FilterChip(
+                        selected = range == value,
+                        onClick = { range = value },
+                        label = { Text(label) },
+                    )
+                }
             }
-        }
-
-        Row(horizontalArrangement = Arrangement.spacedBy(Tokens.Space.s2)) {
-            listOf("academics" to "Academics", "training" to "Training").forEach { (value, label) ->
-                FilterChip(
-                    selected = section == value,
-                    onClick = { section = value },
-                    label = { Text(label) },
-                )
+            Row(horizontalArrangement = Arrangement.spacedBy(Tokens.Space.s2)) {
+                listOf("academics" to "Academics", "training" to "Training").forEach { (value, label) ->
+                    FilterChip(
+                        selected = section == value,
+                        onClick = { section = value },
+                        label = { Text(label) },
+                    )
+                }
             }
         }
 
