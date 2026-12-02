@@ -2,11 +2,11 @@ package com.slot.app.ui
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -76,7 +77,6 @@ private data class BreakdownRow(
 
 private data class StreakStats(val current: Int, val longest: Int, val total: Int)
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun StatsScreen(vm: SlotViewModel, modifier: Modifier = Modifier) {
     val study by vm.sessions.collectAsStateWithLifecycle()
@@ -283,40 +283,24 @@ fun StatsScreen(vm: SlotViewModel, modifier: Modifier = Modifier) {
             )
         }
 
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(Tokens.Space.s2),
-            verticalArrangement = Arrangement.spacedBy(Tokens.Space.s1),
-        ) {
-            Row(horizontalArrangement = Arrangement.spacedBy(Tokens.Space.s2)) {
-                listOf("week" to "Week", "month" to "Month", "term" to "Term").forEach { (value, label) ->
-                    FilterChip(
-                        selected = range == value,
-                        onClick = { range = value },
-                        label = { Text(label) },
-                    )
-                }
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(Tokens.Space.s2)) {
-                listOf("academics" to "Academics", "training" to "Training").forEach { (value, label) ->
-                    FilterChip(
-                        selected = section == value,
-                        onClick = { section = value },
-                        label = { Text(label) },
-                    )
-                }
-            }
+        Column(verticalArrangement = Arrangement.spacedBy(Tokens.Space.s1)) {
+            StatsFilterBar(
+                range = range,
+                onRange = { range = it },
+                section = section,
+                onSection = { section = it },
+            )
+            Text(
+                when (range) {
+                    "month" -> "This month"
+                    "term" -> profile.termName?.takeIf { it.isNotBlank() } ?: "This term"
+                    else -> "This week"
+                },
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                letterSpacing = 1.2.sp,
+            )
         }
-
-        Text(
-            when (range) {
-                "month" -> "This month"
-                "term" -> profile.termName?.takeIf { it.isNotBlank() } ?: "This term"
-                else -> "This week"
-            },
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            letterSpacing = 1.2.sp,
-        )
 
         if (section == "academics") {
         Column(verticalArrangement = Arrangement.spacedBy(Tokens.Space.s3)) {
@@ -666,6 +650,58 @@ private fun streakFor(values: Map<LocalDate, Int>): StreakStats {
 private fun sleepLabel(minutes: Double): String {
     val whole = minutes.toInt()
     return "${whole / 60}h ${whole % 60}m"
+}
+
+@Composable
+private fun StatsFilterBar(
+    range: String,
+    onRange: (String) -> Unit,
+    section: String,
+    onSection: (String) -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .clip(RoundedCornerShape(Tokens.Radius.pill))
+            .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(Tokens.Radius.pill))
+            .padding(2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        listOf("week" to "Week", "month" to "Month", "term" to "Term").forEach { (value, label) ->
+            CompactSegment(label = label, selected = range == value) { onRange(value) }
+        }
+        Box(
+            Modifier
+                .padding(horizontal = Tokens.Space.s1)
+                .width(1.dp)
+                .height(18.dp)
+                .background(MaterialTheme.colorScheme.outline),
+        )
+        listOf("academics" to "Academics", "training" to "Training").forEach { (value, label) ->
+            CompactSegment(label = label, selected = section == value) { onSection(value) }
+        }
+    }
+}
+
+@Composable
+private fun CompactSegment(label: String, selected: Boolean, onClick: () -> Unit) {
+    Text(
+        text = label,
+        style = MaterialTheme.typography.labelMedium,
+        color = if (selected) {
+            MaterialTheme.colorScheme.primary
+        } else {
+            MaterialTheme.colorScheme.onSurfaceVariant
+        },
+        maxLines = 1,
+        modifier = Modifier
+            .clip(RoundedCornerShape(Tokens.Radius.pill))
+            .background(
+                if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+                else Color.Transparent,
+            )
+            .clickable(onClick = onClick)
+            .padding(horizontal = Tokens.Space.s3, vertical = 6.dp),
+    )
 }
 
 @Composable
